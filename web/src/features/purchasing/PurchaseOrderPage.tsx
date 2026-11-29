@@ -33,6 +33,8 @@ import { fetchVendors, type Vendor } from '../../lib/vendors';
 import { PoProductSearch } from './PoProductSearch';
 import { PoProgressBadge } from './PoProgressBadge';
 import { PoReceiptsList } from './PoReceiptsList';
+import { EmailPurchaseOrder } from './EmailPurchaseOrder';
+import { NotificationLog } from '../../components/NotificationLog';
 
 const inputClass =
   'w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -62,6 +64,7 @@ export function PurchaseOrderPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emailCount, setEmailCount] = useState(0);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -403,11 +406,38 @@ export function PurchaseOrderPage() {
             Close short
           </button>
         )}
+        {order && (
+          <Link
+            to={`/purchase-orders/${order.id}/print`}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Print / PDF
+          </Link>
+        )}
         <button onClick={() => navigate(PURCHASE_ORDERS_TAB)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">
           {isNew ? 'Cancel' : 'Done'}
         </button>
       </div>
+      {isAdmin && order && (order.status === 'draft' || order.status === 'sent') && (
+        <EmailPurchaseOrder
+          order={order}
+          vendorEmail={vendors.find((vendor) => vendor.id === order.vendor_id)?.email ?? ''}
+          unsavedChanges={dirty}
+          onQueued={() => {
+            setEmailCount((count) => count + 1);
+            void load();
+          }}
+        />
+      )}
       {order && receipts.length > 0 && <PoReceiptsList order={order} receipts={receipts} showCosts={isAdmin} />}
+      {isAdmin && order && (
+        <NotificationLog
+          filter={{ purchaseOrderId: order.id }}
+          title="Emails to the vendor"
+          refreshKey={emailCount}
+          emptyText="Not emailed yet."
+        />
+      )}
     </div>
   );
 }

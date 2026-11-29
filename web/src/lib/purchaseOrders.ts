@@ -7,6 +7,7 @@ import { supabase } from './supabase';
 import { formatMoney, hasSubCent, roundCents } from './money';
 import { parseNumberField } from './numberInput';
 import type { StaffRef } from './staff';
+import { sendQueuedMessagesQuietly } from './sendNotifications';
 
 export type PurchaseOrderStatus = 'draft' | 'sent' | 'closed' | 'cancelled';
 export type PurchaseOrderAction = 'send' | 'close' | 'cancel';
@@ -332,4 +333,17 @@ export async function fetchPoReceipts(orderId: string): Promise<PoReceipt[]> {
     .order('received_at');
   if (error) throw error;
   return (data ?? []) as unknown as PoReceipt[];
+}
+
+// MARK: - Sending (0123)
+
+/**
+ * Queue the order as an email to the vendor (marking a draft sent), then hand
+ * that one email to the sender. Resolves to a line for staff; throws if it
+ * couldn't be queued.
+ */
+export async function emailPurchaseOrder(orderId: string, to: string): Promise<string> {
+  const { data, error } = await supabase.rpc('queue_purchase_order_email', { p_po_id: orderId, p_to: to.trim() });
+  if (error) throw error;
+  return (await sendQueuedMessagesQuietly({ notificationId: data as string }, 'Purchase order')) ?? 'Purchase order queued.';
 }

@@ -1,8 +1,8 @@
-// The customer message log (0086): ready notices and emailed receipts, what
-// each says and where it stands.
+// The message log (0086): ready notices, emailed receipts and purchase orders
+// emailed to vendors (0123), what each says and where it stands.
 import { supabase } from './supabase';
 
-export type NotificationKind = 'job_ready' | 'receipt';
+export type NotificationKind = 'job_ready' | 'receipt' | 'purchase_order';
 export type NotificationStatus = 'queued' | 'sending' | 'sent' | 'failed' | 'skipped';
 
 export interface NotificationRow {
@@ -12,6 +12,7 @@ export interface NotificationRow {
   customer_id: string | null;
   string_job_id: string | null;
   sale_id: string | null;
+  purchase_order_id: string | null;
   to_address: string;
   subject: string | null;
   body: string;
@@ -25,7 +26,7 @@ export interface NotificationRow {
 
 /** The columns the screens read (not the receipt's HTML). */
 export const NOTIFICATION_COLUMNS =
-  'id, kind, channel, customer_id, string_job_id, sale_id, to_address, subject, body, status, error, attempts, created_at, sending_at, finished_at';
+  'id, kind, channel, customer_id, string_job_id, sale_id, purchase_order_id, to_address, subject, body, status, error, attempts, created_at, sending_at, finished_at';
 
 /** The placeholders a ready template can use, as the database fills them (job_ready_values). */
 export const READY_PLACEHOLDERS = ['first_name', 'last_name', 'job_number', 'racquet', 'shop_name'] as const;
@@ -58,7 +59,11 @@ export function smsSegments(text: string): number {
   return text.length <= 160 ? 1 : Math.ceil(text.length / 153);
 }
 
-const KIND_LABELS: Record<NotificationKind, string> = { job_ready: 'Ready notice', receipt: 'Receipt' };
+const KIND_LABELS: Record<NotificationKind, string> = {
+  job_ready: 'Ready notice',
+  receipt: 'Receipt',
+  purchase_order: 'Purchase order',
+};
 const STATUS_LABELS: Record<NotificationStatus, string> = {
   queued: 'Waiting to send',
   sending: 'Sending',
@@ -101,6 +106,7 @@ export async function fetchNotifications(
     customerId?: string;
     stringJobId?: string;
     saleId?: string;
+    purchaseOrderId?: string;
   },
   limit: number = NOTIFICATION_PAGE_SIZE,
 ): Promise<NotificationRow[]> {
@@ -108,6 +114,7 @@ export async function fetchNotifications(
   if (filter.customerId) query = query.eq('customer_id', filter.customerId);
   if (filter.stringJobId) query = query.eq('string_job_id', filter.stringJobId);
   if (filter.saleId) query = query.eq('sale_id', filter.saleId);
+  if (filter.purchaseOrderId) query = query.eq('purchase_order_id', filter.purchaseOrderId);
   const { data, error } = await query.order('created_at', { ascending: false }).order('id').limit(limit);
   if (error) throw error;
   return (data ?? []) as NotificationRow[];

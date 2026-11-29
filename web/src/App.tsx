@@ -43,6 +43,7 @@ import { PurchasingPage } from './features/purchasing/PurchasingPage';
 import { VendorPage } from './features/purchasing/VendorPage';
 import { PurchaseOrderPage } from './features/purchasing/PurchaseOrderPage';
 import { ReceivePurchaseOrderPage } from './features/purchasing/ReceivePurchaseOrderPage';
+import { PurchaseOrderPrintPage } from './features/purchasing/PurchaseOrderPrintPage';
 
 function SetupNeeded() {
   return (
@@ -96,6 +97,7 @@ function Gate() {
       <Route path="/string-jobs/:jobId/tag" element={<JobTagPage />} />
       <Route path="/units/labels" element={<UnitLabelsPage />} />
       <Route path="/end-of-day/:day/report" element={<DayReportPage />} />
+      <Route path="/purchase-orders/:poId/print" element={<PurchaseOrderPrintPage />} />
       <Route element={<AppShell />}>
         <Route index element={<HomePage />} />
         {/* Retail screens — filled in over the next build steps. */}
