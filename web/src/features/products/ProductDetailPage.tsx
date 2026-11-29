@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import type { ProductAvailable, ProductStock, ProductWithCategory } from '../../types/domain';
+import { PriceHistory } from './PriceHistory';
 import { errorMessage } from '../../lib/errors';
 import { Spinner } from '../../components/Spinner';
 import { LoadError } from '../../components/LoadError';
@@ -192,6 +193,7 @@ export function ProductDetailPage() {
           ))}
         </dl>
       </section>
+      <PriceHistory productId={product.id} />
     </div>
   );
 }
