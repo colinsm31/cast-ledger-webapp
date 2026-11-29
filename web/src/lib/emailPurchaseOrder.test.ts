@@ -18,7 +18,7 @@ describe('emailPurchaseOrder', () => {
     sendQueuedMessagesQuietly.mockResolvedValue('Purchase order sent.');
     await expect(emailPurchaseOrder('po-1', ' orders@vendor.test ')).resolves.toBe('Purchase order sent.');
     expect(rpc).toHaveBeenCalledWith('queue_purchase_order_email', { p_po_id: 'po-1', p_to: 'orders@vendor.test' });
-    expect(sendQueuedMessagesQuietly).toHaveBeenCalledWith({ notificationId: 'n-1' }, 'Purchase order');
+    expect(sendQueuedMessagesQuietly).toHaveBeenCalledWith({ notificationId: 'n-1' }, 'Purchase order email');
   });
 
   it('throws when the database refuses, without sending', async () => {

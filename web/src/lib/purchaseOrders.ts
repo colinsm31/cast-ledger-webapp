@@ -345,5 +345,5 @@ export async function fetchPoReceipts(orderId: string): Promise<PoReceipt[]> {
 export async function emailPurchaseOrder(orderId: string, to: string): Promise<string> {
   const { data, error } = await supabase.rpc('queue_purchase_order_email', { p_po_id: orderId, p_to: to.trim() });
   if (error) throw error;
-  return (await sendQueuedMessagesQuietly({ notificationId: data as string }, 'Purchase order')) ?? 'Purchase order queued.';
+  return (await sendQueuedMessagesQuietly({ notificationId: data as string }, 'Purchase order email')) ?? 'Purchase order email queued.';
 }
