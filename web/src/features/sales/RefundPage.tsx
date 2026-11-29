@@ -315,7 +315,10 @@ export function RefundPage() {
       </div>
 
       <DayClosedNotice timeZone={settings?.time_zone ?? null} />
-      <RegisterDrawerNotice cashNeedsDrawer={cashNeedsOpenDrawer(settings ?? null)} />
+      <RegisterDrawerNotice
+        cashNeedsDrawer={cashNeedsOpenDrawer(settings ?? null)}
+        timeZone={settings?.time_zone ?? null}
+      />
 
       {/* Items */}
       <section className="rounded-xl border border-slate-200 bg-white">

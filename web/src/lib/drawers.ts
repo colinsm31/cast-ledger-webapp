@@ -232,7 +232,14 @@ export function chooseDeviceDrawer(drawers: Drawer[], remembered: string | null)
   return active.find((drawer) => drawer.id === remembered) ?? (active.length === 1 ? active[0] : null);
 }
 
-export type RegisterDrawerState = 'open' | 'closed' | 'choose' | 'unknown';
+/** 'stale': the drawer is open, but from an earlier business day, so it takes no cash (0115). */
+export type RegisterDrawerState = 'open' | 'stale' | 'closed' | 'choose' | 'unknown';
+
+/** The open sessions that began before today's business day ("2026-11-27"). */
+export function earlierDaySessions<T extends Pick<DrawerSession, 'business_day'>>(sessions: T[], today: string | null): T[] {
+  if (!today) return [];
+  return sessions.filter((session) => session.business_day < today);
+}
 
 /**
  * Whether this register's drawer is open: the remembered (or only) drawer has
@@ -243,9 +250,14 @@ export function registerDrawerState(
   drawers: Drawer[],
   openDrawerIds: string[],
   remembered: string | null,
+  /** Drawers whose open session began on an earlier business day. */
+  earlierDayDrawerIds: string[] = [],
 ): RegisterDrawerState {
   const drawer = chooseDeviceDrawer(drawers, remembered);
-  if (drawer) return openDrawerIds.includes(drawer.id) ? 'open' : 'closed';
+  if (drawer) {
+    if (!openDrawerIds.includes(drawer.id)) return 'closed';
+    return earlierDayDrawerIds.includes(drawer.id) ? 'stale' : 'open';
+  }
   // Several drawers in use and none chosen: the server won't guess (4B review 3).
   return drawers.some((d) => d.is_active) ? 'choose' : 'closed';
 }

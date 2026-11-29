@@ -861,7 +861,10 @@ export function NewSalePage() {
 
       {!settings && settingsError && <LoadError message={settingsError} onRetry={reloadSettings} />}
       <DayClosedNotice timeZone={settings?.time_zone ?? null} />
-      <RegisterDrawerNotice cashNeedsDrawer={cashNeedsOpenDrawer(settings ?? null)} />
+      <RegisterDrawerNotice
+        cashNeedsDrawer={cashNeedsOpenDrawer(settings ?? null)}
+        timeZone={settings?.time_zone ?? null}
+      />
 
       <CustomerBar customer={customer} onChange={setCustomer} />
 

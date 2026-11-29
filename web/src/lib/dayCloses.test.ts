@@ -12,7 +12,11 @@ const query = {
 const rpc = vi.fn(async () => result);
 vi.mock('./supabase', () => ({ supabase: { from: () => query, rpc: (...args: unknown[]) => rpc(...(args as [])) } }));
 const fetchDayReport = vi.fn(async () => ({ day: '2026-11-27', live: true }));
-vi.mock('./dayReport', () => ({ fetchDayReport: (...args: unknown[]) => fetchDayReport(...(args as [])) }));
+vi.mock('./dayReport', () => ({
+  fetchDayReport: (...args: unknown[]) => fetchDayReport(...(args as [])),
+  // Completing an older saved report is tested in dayReport.test.ts.
+  completeDayReport: (report: unknown) => report,
+}));
 
 const closes = await import('./dayCloses');
 

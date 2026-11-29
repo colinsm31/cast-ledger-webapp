@@ -331,7 +331,10 @@ export function ExchangePage() {
       </div>
 
       <DayClosedNotice timeZone={settings?.time_zone ?? null} />
-      <RegisterDrawerNotice cashNeedsDrawer={cashNeedsOpenDrawer(settings ?? null)} />
+      <RegisterDrawerNotice
+        cashNeedsDrawer={cashNeedsOpenDrawer(settings ?? null)}
+        timeZone={settings?.time_zone ?? null}
+      />
 
       {saleCustomerInactive(sale) && (
         <p className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">

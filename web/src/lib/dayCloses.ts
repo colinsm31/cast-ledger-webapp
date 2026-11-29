@@ -4,7 +4,7 @@
 import { supabase } from './supabase';
 import { errorMessage } from './errors';
 import { servedByName } from './receipt';
-import { fetchDayReport, type DayReport } from './dayReport';
+import { completeDayReport, fetchDayReport, type DayReport } from './dayReport';
 
 export interface DayClose {
   id: string;
@@ -42,7 +42,8 @@ function toDayClose(row: DayCloseRow): DayClose {
     business_day: row.business_day,
     closed_at: row.closed_at,
     closed_by: servedByName(row.closer),
-    report: row.report,
+    // A close saved before 0116 has no totals or net (4C review).
+    report: completeDayReport(row.report),
     reopened_at: row.reopened_at,
     reopened_by: servedByName(row.reopener),
     reopen_reason: row.reopen_reason,

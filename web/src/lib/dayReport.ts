@@ -3,6 +3,7 @@
 
 import { supabase } from './supabase';
 import { errorMessage } from './errors';
+import { fromCents, toCents } from './saleMath';
 
 export interface DayReportPayment {
   method: string;
@@ -67,4 +68,51 @@ export function formatBusinessDay(day: string): string {
     day: 'numeric',
     timeZone: 'UTC',
   });
+}
+
+type SavedDayReport = Omit<DayReport, 'sales' | 'refunds' | 'net' | 'exchanges'> & {
+  sales: Partial<DayReport['sales']>;
+  refunds: Partial<DayReport['refunds']>;
+  net?: Partial<DayReport['net']>;
+  exchanges?: DayReport['exchanges'];
+};
+
+/**
+ * A saved (Z) report with every total, worked out the way report_day does
+ * (0116): totals = items + gift cards + tax; net = sales less refunds. Closes
+ * saved before 0116 have no totals or net (4C review), and missing parts count
+ * as $0.
+ */
+export function completeDayReport(saved: SavedDayReport): DayReport {
+  const cents = (value: number | undefined) => toCents(Number(value ?? 0));
+  const side = (part: Partial<DayReport['sales']>) => {
+    const items = cents(part.items);
+    const giftCards = cents(part.gift_cards);
+    const tax = cents(part.tax);
+    const total = part.total == null ? items + giftCards + tax : cents(part.total);
+    return { count: Number(part.count ?? 0), items, gift_cards: giftCards, tax, total };
+  };
+  const sales = side(saved.sales);
+  const refunds = side(saved.refunds);
+  const asDollars = (part: ReturnType<typeof side>) => ({
+    count: part.count,
+    items: fromCents(part.items),
+    gift_cards: fromCents(part.gift_cards),
+    tax: fromCents(part.tax),
+    total: fromCents(part.total),
+  });
+  return {
+    ...saved,
+    sales: asDollars(sales),
+    refunds: asDollars(refunds),
+    net: {
+      items: saved.net?.items ?? fromCents(sales.items - refunds.items),
+      tax: saved.net?.tax ?? fromCents(sales.tax - refunds.tax),
+      total: saved.net?.total ?? fromCents(sales.total - refunds.total),
+    },
+    exchanges: saved.exchanges ?? { count: 0, credit: 0 },
+    payments: saved.payments ?? [],
+    categories: saved.categories ?? [],
+    drawers: saved.drawers ?? [],
+  };
 }

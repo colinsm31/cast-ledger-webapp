@@ -146,6 +146,14 @@ describe('this device\'s drawer', () => {
     expect(drawers.registerDrawerState([main, back], ['d-1'], 'd-2')).toBe('closed');
   });
 
+  it('is stale when its open session began on an earlier day (4C review)', () => {
+    expect(drawers.registerDrawerState([main], ['d-1'], null, ['d-1'])).toBe('stale');
+    expect(drawers.registerDrawerState([main, back], ['d-1', 'd-2'], 'd-1', ['d-2'])).toBe('open');
+    const sessions = [{ business_day: '2026-11-27', drawer_id: 'd-1' }, { business_day: '2026-11-28', drawer_id: 'd-2' }];
+    expect(drawers.earlierDaySessions(sessions, '2026-11-28')).toEqual([sessions[0]]);
+    expect(drawers.earlierDaySessions(sessions, null)).toEqual([]);
+  });
+
   it('marks money requests with the remembered drawer, when the request can carry it', () => {
     const request = { setHeader: vi.fn(function (this: unknown) { return this; }) };
     expect(drawers.withRegisterDrawer(request)).toBe(request);

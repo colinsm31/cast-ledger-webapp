@@ -530,7 +530,10 @@ export function StringJobDetailPage() {
       {job.paid_sale_id && status === 'entered' && (
         <>
           <DayClosedNotice timeZone={settings?.time_zone ?? null} />
-          <RegisterDrawerNotice cashNeedsDrawer={cashNeedsOpenDrawer(settings ?? null)} />
+          <RegisterDrawerNotice
+        cashNeedsDrawer={cashNeedsOpenDrawer(settings ?? null)}
+        timeZone={settings?.time_zone ?? null}
+      />
         </>
       )}
 
