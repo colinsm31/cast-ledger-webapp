@@ -152,7 +152,7 @@ function VendorGroup({ group, weeks, vendors }: { group: ReorderGroup; weeks: nu
     if (draft) {
       const addToDraft = await confirm({
         title: `${poLabel(draft)} is a draft for this vendor`,
-        message: `Add these ${result.lines.length} line${result.lines.length === 1 ? '' : 's'} to ${poLabel(draft)}, or start a separate order?`,
+        message: `Add ${result.lines.length === 1 ? 'this line' : `these ${result.lines.length} lines`} to ${poLabel(draft)}, or start a separate order?`,
         confirmLabel: `Add to ${poLabel(draft)}`,
         cancelLabel: 'Start a new order',
       });

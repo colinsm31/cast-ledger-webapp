@@ -87,22 +87,27 @@ export function PurchaseOrderPage() {
         setOrder(loaded);
         setVendorId(loaded.vendor_id);
         setNote(loaded.note ?? '');
+        // Lines handed over are added on every load until they're saved, so a
+        // second load (React runs effects twice in development) can't drop them.
         const adding = linesToAdd.current;
-        linesToAdd.current = [];
         setLines(mergeLineDrafts(loaded.po_lines.map(lineToDraft), adding));
         setDirty(adding.length > 0);
-        // Forget the handed lines, so a reload doesn't add them a second time.
-        if (adding.length > 0) navigate(location.pathname, { replace: true, state: null });
       }
     } catch (err) {
       setLoadError(errorMessage(err));
     }
     setLoading(false);
-  }, [poId, isAdmin, navigate, location.pathname]);
+  }, [poId, isAdmin]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Forget the handed lines in the browser's history, so reloading the page
+  // doesn't add them a second time (they're held in linesToAdd until saved).
+  useEffect(() => {
+    if (handedState?.addLines) navigate(location.pathname, { replace: true, state: null });
+  }, [handedState, navigate, location.pathname]);
 
   const editable = isAdmin && (isNew || order?.status === 'draft' || order?.status === 'sent');
   useUnsavedChanges(Boolean(editable) && (dirty || (isNew && lines.length > 0)));
@@ -137,6 +142,7 @@ export function PurchaseOrderPage() {
     setError(null);
     try {
       const id = await savePurchaseOrder(order?.id ?? null, vendorId, lines, note);
+      linesToAdd.current = [];
       setBusy(false);
       if (isNew) {
         navigate(`/purchase-orders/${id}`, { replace: true });

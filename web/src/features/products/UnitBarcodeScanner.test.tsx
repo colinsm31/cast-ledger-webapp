@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { StrictMode, useState } from 'react';
 
 // Each lookup waits until the test lets it finish, like a slow network.
 const pending: (() => void)[] = [];
@@ -22,7 +22,12 @@ afterEach(() => {
 
 function Harness({ max }: { max?: number }) {
   const [barcodes, setBarcodes] = useState<(string | null)[]>([]);
-  return <UnitBarcodeScanner barcodes={barcodes} onChange={setBarcodes} max={max} />;
+  // StrictMode mounts twice, as the app does in development.
+  return (
+    <StrictMode>
+      <UnitBarcodeScanner barcodes={barcodes} onChange={setBarcodes} max={max} />
+    </StrictMode>
+  );
 }
 
 const box = () => screen.getByLabelText('Scan or type a barcode') as HTMLInputElement;

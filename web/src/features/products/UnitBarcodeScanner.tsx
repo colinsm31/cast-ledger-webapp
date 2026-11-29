@@ -40,12 +40,14 @@ export function UnitBarcodeScanner({
   useEffect(() => {
     listRef.current = barcodes;
   }, [barcodes]);
-  useEffect(
-    () => () => {
+  // Set on every mount: React's development mode mounts twice, and a flag left
+  // false by the first unmount would stop every lookup from finishing.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
       mountedRef.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   function add(next: PendingBarcode) {
     listRef.current = [...listRef.current, next];
