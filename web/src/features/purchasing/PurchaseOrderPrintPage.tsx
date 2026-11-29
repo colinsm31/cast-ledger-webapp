@@ -8,7 +8,7 @@ import { errorMessage } from '../../lib/errors';
 import { formatMoney } from '../../lib/money';
 import {
   fetchPurchaseOrder,
-  lineTotalCents,
+  poLineTotalCents,
   poLabel,
   poTotal,
   productLabel,
@@ -106,7 +106,7 @@ export function PurchaseOrderPrintPage() {
                   )}
                   {anyCost && (
                     <td className="py-1 pl-2 text-right">
-                      {line.unit_cost == null ? '' : formatMoney(fromCents(lineTotalCents(line)))}
+                      {line.unit_cost == null ? '' : formatMoney(fromCents(poLineTotalCents(line)))}
                     </td>
                   )}
                 </tr>

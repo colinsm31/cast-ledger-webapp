@@ -8,7 +8,7 @@ import { customerNameLastFirst } from '../../types/domain';
 import { errorMessage } from '../../lib/errors';
 import { Spinner } from '../../components/Spinner';
 import { useBack } from '../../app/BackContext';
-import { useSettings, cashNeedsOpenDrawer } from '../../lib/settings';
+import { useSettings } from '../../lib/settings';
 import { refundMethodsFor, saleMethodsFor, toPaymentPayload } from '../../lib/paymentMethods';
 import {
   fetchSaleQuote,
@@ -331,10 +331,7 @@ export function ExchangePage() {
       </div>
 
       <DayClosedNotice timeZone={settings?.time_zone ?? null} />
-      <RegisterDrawerNotice
-        cashNeedsDrawer={cashNeedsOpenDrawer(settings ?? null)}
-        timeZone={settings?.time_zone ?? null}
-      />
+      <RegisterDrawerNotice settings={settings ?? null} />
 
       {saleCustomerInactive(sale) && (
         <p className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">

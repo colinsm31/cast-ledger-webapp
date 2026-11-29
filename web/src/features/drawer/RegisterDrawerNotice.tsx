@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { shopToday } from '../../lib/dayReport';
+import { cashNeedsOpenDrawer, type Settings } from '../../lib/settings';
 import {
   earlierDaySessions,
   fetchDrawers,
@@ -13,15 +14,18 @@ import {
 // A reminder at the register when cash can't be taken because this register's
 // drawer isn't open, or was opened on an earlier day and not closed (only while
 // the shop requires an open drawer for cash).
-export function RegisterDrawerNotice({
-  cashNeedsDrawer,
-  timeZone = null,
-}: {
-  cashNeedsDrawer: boolean;
-  /** The shop's time zone; without it, a drawer from an earlier day can't be told apart. */
-  timeZone?: string | null;
-}) {
+export function RegisterDrawerNotice({ settings }: { settings: Pick<Settings, 'cash_needs_drawer' | 'time_zone'> | null }) {
+  const cashNeedsDrawer = cashNeedsOpenDrawer(settings);
+  // Without the shop's time zone, a drawer from an earlier day can't be told apart.
+  const timeZone = settings?.time_zone ?? null;
   const [state, setState] = useState<RegisterDrawerState>('unknown');
+  // Looks again every minute, so a page left open past midnight warns about a
+  // drawer still open from the day before (4C review 2).
+  const [minute, setMinute] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setMinute((count) => count + 1), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!cashNeedsDrawer) return;
@@ -46,7 +50,7 @@ export function RegisterDrawerNotice({
     return () => {
       active = false;
     };
-  }, [cashNeedsDrawer, timeZone]);
+  }, [cashNeedsDrawer, timeZone, minute]);
 
   if (!cashNeedsDrawer || state === 'open' || state === 'unknown') return null;
   return (

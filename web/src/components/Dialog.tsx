@@ -20,11 +20,20 @@ interface DialogOptions {
   tone?: Tone;
 }
 
+interface ChoiceOptions extends DialogOptions {
+  /** The second choice's button, between Cancel and the main one. */
+  secondaryLabel: string;
+}
+
+/** What closed a dialog: its main button, its second choice, Cancel, or Escape / a click outside / a newer dialog. */
+type DialogResult = 'confirm' | 'secondary' | 'cancel' | 'dismiss';
+
 interface DialogState extends DialogOptions {
   /** Changes with each dialog, so a replacement remounts and takes focus. */
   id: number;
-  mode: 'confirm' | 'alert';
-  resolve: (value: boolean) => void;
+  mode: 'confirm' | 'alert' | 'choose';
+  secondaryLabel?: string;
+  resolve: (result: DialogResult) => void;
 }
 
 interface DialogApi {
@@ -32,6 +41,10 @@ interface DialogApi {
   confirm: (options: DialogOptions) => Promise<boolean>;
   // Single-button warning/notice — resolves when dismissed.
   alert: (options: DialogOptions) => Promise<void>;
+  // Two choices and Cancel — resolves 'confirm' or 'secondary', or null for
+  // Cancel, Escape, a click outside or a newer dialog (4C review: a dismissal
+  // mustn't count as a choice).
+  choose: (options: ChoiceOptions) => Promise<'confirm' | 'secondary' | null>;
 }
 
 const DialogContext = createContext<DialogApi | null>(null);
@@ -58,7 +71,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     if (openRef.current) {
       // Only one dialog at a time: the one already showing is cancelled so
       // whoever is waiting on it doesn't hang (#39).
-      openRef.current.resolve(false);
+      openRef.current.resolve('dismiss');
     } else {
       returnFocusRef.current = document.activeElement as HTMLElement | null;
     }
@@ -68,7 +81,20 @@ export function DialogProvider({ children }: { children: ReactNode }) {
 
   const confirm = useCallback(
     (options: DialogOptions) =>
-      new Promise<boolean>((resolve) => show({ ...options, mode: 'confirm', resolve })),
+      new Promise<boolean>((resolve) =>
+        show({ ...options, mode: 'confirm', resolve: (result) => resolve(result === 'confirm') }),
+      ),
+    [show],
+  );
+  const choose = useCallback(
+    (options: ChoiceOptions) =>
+      new Promise<'confirm' | 'secondary' | null>((resolve) =>
+        show({
+          ...options,
+          mode: 'choose',
+          resolve: (result) => resolve(result === 'confirm' || result === 'secondary' ? result : null),
+        }),
+      ),
     [show],
   );
   const alert = useCallback(
@@ -77,12 +103,12 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     [show],
   );
 
-  const close = useCallback((value: boolean) => {
+  const close = useCallback((result: DialogResult) => {
     const current = openRef.current;
     if (!current) return;
     openRef.current = null;
     setState(null);
-    current.resolve(value);
+    current.resolve(result);
   }, []);
 
   // The page behind doesn't scroll while a dialog is open (#11).
@@ -109,7 +135,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === 'Escape') {
       e.preventDefault();
-      close(false);
+      close('dismiss');
       return;
     }
     if (e.key.length === 1) {
@@ -140,15 +166,15 @@ export function DialogProvider({ children }: { children: ReactNode }) {
 
   // On a danger dialog Cancel has focus, so a stray Enter (or a scanner's
   // Enter) doesn't delete anything (#39).
-  const focusCancel = state?.mode === 'confirm' && state.tone === 'danger';
+  const focusCancel = state?.mode !== 'alert' && state?.tone === 'danger';
 
   return (
-    <DialogContext.Provider value={{ confirm, alert }}>
+    <DialogContext.Provider value={{ confirm, alert, choose }}>
       {children}
       {state && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-          onClick={() => close(false)}
+          onClick={() => close('dismiss')}
         >
           <div
             key={state.id}
@@ -165,19 +191,27 @@ export function DialogProvider({ children }: { children: ReactNode }) {
           >
             {state.title && <h2 className="text-lg font-bold text-slate-900">{state.title}</h2>}
             <p className="mt-1 text-sm text-slate-600">{state.message}</p>
-            <div className="mt-5 flex justify-end gap-2">
-              {state.mode === 'confirm' && (
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              {state.mode !== 'alert' && (
                 <button
                   autoFocus={focusCancel}
-                  onClick={() => close(false)}
+                  onClick={() => close('cancel')}
                   className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   {state.cancelLabel ?? 'Cancel'}
                 </button>
               )}
+              {state.mode === 'choose' && (
+                <button
+                  onClick={() => close('secondary')}
+                  className="rounded-lg border border-blue-300 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50"
+                >
+                  {state.secondaryLabel}
+                </button>
+              )}
               <button
                 autoFocus={!focusCancel}
-                onClick={() => close(true)}
+                onClick={() => close('confirm')}
                 className={`rounded-lg px-4 py-2 text-sm font-semibold text-white ${
                   state.tone === 'danger' ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'
                 }`}

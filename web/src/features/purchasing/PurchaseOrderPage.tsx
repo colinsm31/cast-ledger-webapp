@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useBack, useConfirmLeave, useUnsavedChanges } from '../../app/BackContext';
+import { useBack, useConfirmLeave, useGuardedLink, useUnsavedChanges } from '../../app/BackContext';
+import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../auth/AuthContext';
 import { useDialog } from '../../components/Dialog';
 import { LoadError } from '../../components/LoadError';
@@ -82,6 +83,10 @@ export function PurchaseOrderPage() {
         poId ? fetchPoReceipts(poId) : Promise.resolve([] as PoReceipt[]),
       ]);
       setVendors(vendorList);
+      // A vendor named in the address that isn't an active vendor starts with none.
+      if (!poId) {
+        setVendorId((current) => (vendorList.some((vendor) => vendor.id === current && vendor.is_active) ? current : ''));
+      }
       setReceipts(receiptList);
       if (loaded) {
         setOrder(loaded);
@@ -89,7 +94,12 @@ export function PurchaseOrderPage() {
         setNote(loaded.note ?? '');
         // Lines handed over are added on every load until they're saved, so a
         // second load (React runs effects twice in development) can't drop them.
-        const adding = linesToAdd.current;
+        // Only a draft takes the handed lines; one sent or closed meanwhile doesn't.
+        const adding = loaded.status === 'draft' ? linesToAdd.current : [];
+        if (loaded.status !== 'draft' && linesToAdd.current.length > 0) {
+          linesToAdd.current = [];
+          setError(`${poLabel(loaded)} is no longer a draft, so the lines from Reorder weren't added.`);
+        }
         setLines(mergeLineDrafts(loaded.po_lines.map(lineToDraft), adding));
         setDirty(adding.length > 0);
       }
@@ -112,6 +122,32 @@ export function PurchaseOrderPage() {
   const editable = isAdmin && (isNew || order?.status === 'draft' || order?.status === 'sent');
   useUnsavedChanges(Boolean(editable) && (dirty || (isNew && lines.length > 0)));
   const confirmLeave = useConfirmLeave();
+  const guardedLink = useGuardedLink();
+
+  // A new vendor's codes for the products on the order: each product's vendor
+  // SKU when it's usually ordered from that vendor, otherwise none.
+  async function refillVendorSkus(nextVendorId: string) {
+    const ids = lines.map((line) => line.productId);
+    if (!nextVendorId || ids.length === 0) {
+      setLines((current) => current.map((line) => ({ ...line, vendorSku: '' })));
+      return;
+    }
+    const { data, error: skuError } = await supabase
+      .from('products')
+      .select('id, vendor_id, vendor_sku')
+      .in('id', ids);
+    if (skuError) {
+      setError(`Couldn't fill in the vendor's codes: ${errorMessage(skuError)}`);
+      return;
+    }
+    const byId = new Map((data ?? []).map((row) => [row.id as string, row as { vendor_id: string | null; vendor_sku: string | null }]));
+    setLines((current) =>
+      current.map((line) => {
+        const product = byId.get(line.productId);
+        return { ...line, vendorSku: product?.vendor_id === nextVendorId ? (product.vendor_sku ?? '') : '' };
+      }),
+    );
+  }
 
   function changeLines(next: PoLineDraft[]) {
     setLines(next);
@@ -227,8 +263,9 @@ export function PurchaseOrderPage() {
             <select
               value={vendorId}
               onChange={(e) => {
-                // The other vendor's SKUs don't apply to this one.
-                if (e.target.value !== vendorId) setLines((current) => current.map((line) => ({ ...line, vendorSku: '' })));
+                // The other vendor's SKUs don't apply to this one (4C review 2: refill
+                // them from the products this vendor usually supplies).
+                if (e.target.value !== vendorId) void refillVendorSkus(e.target.value);
                 setVendorId(e.target.value);
                 setDirty(true);
               }}
@@ -247,7 +284,11 @@ export function PurchaseOrderPage() {
           <p className="text-sm">
             <span className="text-slate-500">Vendor: </span>
             {isAdmin ? (
-              <Link to={`/vendors/${vendorId}`} className="font-medium text-blue-700 hover:underline">
+              <Link
+                to={`/vendors/${vendorId}`}
+                onClick={guardedLink(`/vendors/${vendorId}`)}
+                className="font-medium text-blue-700 hover:underline"
+              >
                 {vendorName}
               </Link>
             ) : (
@@ -426,6 +467,7 @@ export function PurchaseOrderPage() {
         {order && (
           <Link
             to={`/purchase-orders/${order.id}/print`}
+            onClick={guardedLink(`/purchase-orders/${order.id}/print`)}
             className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             Print / PDF
@@ -452,7 +494,7 @@ export function PurchaseOrderPage() {
           }}
         />
       )}
-      {order && receipts.length > 0 && <PoReceiptsList order={order} receipts={receipts} showCosts />}
+      {order && receipts.length > 0 && <PoReceiptsList order={order} receipts={receipts} />}
       {isAdmin && order && (
         <NotificationLog
           filter={{ purchaseOrderId: order.id }}

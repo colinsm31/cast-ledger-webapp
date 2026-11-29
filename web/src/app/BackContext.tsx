@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useDialog } from '../components/Dialog';
 
 // Lets a page declare where its "Back" button should go — its logical parent in
@@ -74,6 +75,8 @@ export function useUnsavedChanges(unsaved: boolean) {
     if (!unsaved) return () => setUnsaved(false);
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
+      // Older Safari asks only when returnValue is set.
+      event.returnValue = '';
     };
     window.addEventListener('beforeunload', warn);
     return () => {
@@ -81,4 +84,22 @@ export function useUnsavedChanges(unsaved: boolean) {
       setUnsaved(false);
     };
   }, [unsaved, setUnsaved]);
+}
+
+/**
+ * For an in-page link: asks "Leave without saving?" when there are unsaved
+ * edits, then follows it (4C review 2: links skipped the question).
+ */
+export function useGuardedLink(): (to: string) => (event: MouseEvent) => void {
+  const confirmLeave = useConfirmLeave();
+  const navigate = useNavigate();
+  return useCallback(
+    (to: string) => (event: MouseEvent) => {
+      event.preventDefault();
+      void confirmLeave().then((leave) => {
+        if (leave) navigate(to);
+      });
+    },
+    [confirmLeave, navigate],
+  );
 }

@@ -77,13 +77,13 @@ export function isOpenOrder(order: Pick<PurchaseOrder, 'status'>): boolean {
 }
 
 /** A line's value at its unit cost, in whole cents (no cost counts as $0). */
-export function lineTotalCents(line: Pick<PoLine, 'qty_ordered' | 'unit_cost'>): number {
+export function poLineTotalCents(line: Pick<PoLine, 'qty_ordered' | 'unit_cost'>): number {
   return Math.round(Number(line.qty_ordered) * toCents(Number(line.unit_cost ?? 0)));
 }
 
 /** The order's value at its unit costs, added up in whole cents (lines with no cost count as $0). */
 export function poTotal(lines: Pick<PoLine, 'qty_ordered' | 'unit_cost'>[]): number {
-  return fromCents(lines.reduce((sum, line) => sum + lineTotalCents(line), 0));
+  return fromCents(lines.reduce((sum, line) => sum + poLineTotalCents(line), 0));
 }
 
 export function productLabel(product: { brand: string | null; name: string } | null): string {

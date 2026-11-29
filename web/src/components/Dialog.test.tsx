@@ -132,3 +132,45 @@ describe('Dialog', () => {
     expect(document.activeElement).toBe(behind);
   });
 });
+
+describe('choose (4C review 2)', () => {
+  function openChoice() {
+    let answer!: Promise<'confirm' | 'secondary' | null>;
+    act(() => {
+      answer = dialogs.choose({
+        title: 'PO-1027 is a draft',
+        message: 'Add to it?',
+        confirmLabel: 'Add to PO-1027',
+        secondaryLabel: 'Start a new order',
+      });
+    });
+    return answer;
+  }
+
+  it('tells the two choices apart', async () => {
+    renderPage();
+    let answer = openChoice();
+    act(() => screen.getByRole('button', { name: 'Add to PO-1027' }).click());
+    await expect(answer).resolves.toBe('confirm');
+    answer = openChoice();
+    act(() => screen.getByRole('button', { name: 'Start a new order' }).click());
+    await expect(answer).resolves.toBe('secondary');
+  });
+
+  it('counts Cancel, Escape and a newer dialog as no choice', async () => {
+    renderPage();
+    let answer = openChoice();
+    act(() => screen.getByRole('button', { name: 'Cancel' }).click());
+    await expect(answer).resolves.toBeNull();
+
+    answer = openChoice();
+    act(() => {
+      screen.getByRole('dialog').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await expect(answer).resolves.toBeNull();
+
+    answer = openChoice();
+    void openConfirm();
+    await expect(answer).resolves.toBeNull();
+  });
+});

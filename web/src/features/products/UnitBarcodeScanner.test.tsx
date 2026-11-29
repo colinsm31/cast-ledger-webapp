@@ -62,6 +62,29 @@ describe('UnitBarcodeScanner', () => {
     expect(screen.getAllByText(/RQ-1/i)).toHaveLength(2); // the frame, and the message
   });
 
+  it('keeps a refused code listed when a good scan follows it (4C review 2)', async () => {
+    render(<Harness />);
+    scan('RQ-1');
+    scan('RQ-1');
+    scan('RQ-3');
+    await finishLookups();
+    expect(await screen.findByText('Barcode RQ-1 is already in this list')).toBeTruthy();
+    expect(screen.getByText('RQ-3')).toBeTruthy();
+  });
+
+  it('tells the page while scans are being checked', async () => {
+    const onCheckingChange = vi.fn();
+    function Watched() {
+      const [barcodes, setBarcodes] = useState<(string | null)[]>([]);
+      return <UnitBarcodeScanner barcodes={barcodes} onChange={setBarcodes} onCheckingChange={onCheckingChange} />;
+    }
+    render(<Watched />);
+    scan('RQ-9');
+    expect(onCheckingChange).toHaveBeenLastCalledWith(true);
+    await finishLookups();
+    await waitFor(() => expect(onCheckingChange).toHaveBeenLastCalledWith(false));
+  });
+
   it('stops at what is still open on the order', async () => {
     render(<Harness max={1} />);
     scan('RQ-1');

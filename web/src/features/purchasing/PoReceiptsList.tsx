@@ -3,16 +3,8 @@ import { productLabel, type PoReceipt, type PurchaseOrder } from '../../lib/purc
 import { staffLabel } from '../../lib/staff';
 
 // The deliveries checked in against an order, oldest first: who, when, and
-// how many of each line (at what cost, for admins).
-export function PoReceiptsList({
-  order,
-  receipts,
-  showCosts,
-}: {
-  order: Pick<PurchaseOrder, 'po_lines'>;
-  receipts: PoReceipt[];
-  showCosts: boolean;
-}) {
+// how many of each line at what cost.
+export function PoReceiptsList({ order, receipts }: { order: Pick<PurchaseOrder, 'po_lines'>; receipts: PoReceipt[] }) {
   const lineLabel = (lineId: string) =>
     productLabel(order.po_lines.find((line) => line.id === lineId)?.products ?? null);
 
@@ -31,7 +23,7 @@ export function PoReceiptsList({
               {receipt.po_receipt_lines.map((line) => (
                 <li key={line.po_line_id}>
                   {Number(line.qty)} × {lineLabel(line.po_line_id)}
-                  {showCosts && line.unit_cost != null && ` at $${Number(line.unit_cost).toFixed(2)}`}
+                  {line.unit_cost != null && ` at $${Number(line.unit_cost).toFixed(2)}`}
                 </li>
               ))}
             </ul>

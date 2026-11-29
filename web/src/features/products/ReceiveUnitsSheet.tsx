@@ -23,6 +23,8 @@ export function ReceiveUnitsSheet({
   const [pending, setPending] = useState<PendingBarcode[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Receive waits while scans are still being looked up (4C review 2).
+  const [checking, setChecking] = useState(false);
 
   async function submit() {
     if (pending.length === 0) {
@@ -65,7 +67,7 @@ export function ReceiveUnitsSheet({
           Scan each racket’s barcode, or add one without a barcode. Barcodes are optional: a frame without one can be given one, or a printed label, from its row.
         </p>
 
-        <UnitBarcodeScanner barcodes={pending} onChange={setPending} />
+        <UnitBarcodeScanner barcodes={pending} onChange={setPending} onCheckingChange={setChecking} />
 
         {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
 
@@ -76,7 +78,7 @@ export function ReceiveUnitsSheet({
           </span>
           <button
             onClick={() => void submit()}
-            disabled={busy || pending.length === 0}
+            disabled={busy || checking || pending.length === 0}
             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
           >
             {busy ? 'Receiving…' : `Receive ${pending.length || ''}`.trim()}

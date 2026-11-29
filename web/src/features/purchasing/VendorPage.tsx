@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useBack, useConfirmLeave, useUnsavedChanges } from '../../app/BackContext';
+import { useBack, useConfirmLeave, useGuardedLink, useUnsavedChanges } from '../../app/BackContext';
 import { LoadError } from '../../components/LoadError';
 import { Spinner } from '../../components/Spinner';
 import { errorMessage } from '../../lib/errors';
@@ -48,6 +48,7 @@ export function VendorPage() {
   const [dirty, setDirty] = useState(false);
   useUnsavedChanges(dirty);
   const confirmLeave = useConfirmLeave();
+  const guardedLink = useGuardedLink();
 
   const load = useCallback(async () => {
     if (!vendorId) return;
@@ -204,7 +205,11 @@ export function VendorPage() {
             <ul className="divide-y divide-slate-100">
               {products.map((product) => (
                 <li key={product.id} className="flex justify-between gap-3 py-2 text-sm">
-                  <Link to={`/products/${product.id}`} className="text-blue-700 hover:underline">
+                  <Link
+                    to={`/products/${product.id}`}
+                    onClick={guardedLink(`/products/${product.id}`)}
+                    className="text-blue-700 hover:underline"
+                  >
                     {[product.brand, product.name].filter(Boolean).join(' ')}
                     {!product.is_active && <span className="text-slate-400"> (inactive)</span>}
                   </Link>

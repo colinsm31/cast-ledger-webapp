@@ -13,22 +13,27 @@ export type BarcodeListUpdate = (update: (current: PendingBarcode[]) => PendingB
 // frame with no barcode (it can get one, or a printed label, later). A code
 // already in the list or already used elsewhere is refused as it's scanned.
 // Scans that arrive while one is being looked up wait their turn, so a fast
-// scanner never loses or doubles a frame (4C review). Used by a product's
+// scanner never loses or doubles a frame (4C review). Every code refused in a
+// run of scans stays listed until the next run starts, so a refusal isn't
+// wiped by the good scan right after it (4C review 2). Used by a product's
 // Receive sheet and by receiving against a purchase order.
 export function UnitBarcodeScanner({
   barcodes,
   onChange,
   max,
   autoFocus = true,
+  onCheckingChange,
 }: {
   barcodes: PendingBarcode[];
   onChange: BarcodeListUpdate;
   /** The most frames that can be added (what's still open on an order). */
   max?: number;
   autoFocus?: boolean;
+  /** Told when scans are being looked up, so the page can wait before receiving. */
+  onCheckingChange?: (checking: boolean) => void;
 }) {
   const [scan, setScan] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
   const [checking, setChecking] = useState(false);
   const scanRef = useRef<HTMLInputElement>(null);
   // The list as it is now, including frames added since the last render.
@@ -36,18 +41,36 @@ export function UnitBarcodeScanner({
   const queueRef = useRef<string[]>([]);
   const workingRef = useRef(false);
   const mountedRef = useRef(true);
+  const onCheckingChangeRef = useRef(onCheckingChange);
 
   useEffect(() => {
     listRef.current = barcodes;
   }, [barcodes]);
-  // Set on every mount: React's development mode mounts twice, and a flag left
-  // false by the first unmount would stop every lookup from finishing.
+  useEffect(() => {
+    onCheckingChangeRef.current = onCheckingChange;
+  }, [onCheckingChange]);
+
+  function setCheckingBoth(value: boolean) {
+    setChecking(value);
+    onCheckingChangeRef.current?.(value);
+  }
+
+  // Set on every mount: React's development mode (and Fast Refresh) unmount
+  // and mount again. A lookup cut off by that leaves the queue marked busy, so
+  // the flag is reset and anything still queued is looked up again.
   useEffect(() => {
     mountedRef.current = true;
+    workingRef.current = false;
+    if (queueRef.current.length > 0) void drainQueue();
     return () => {
       mountedRef.current = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  function refuse(message: string) {
+    setErrors((current) => [...current, message]);
+  }
 
   function add(next: PendingBarcode) {
     listRef.current = [...listRef.current, next];
@@ -62,31 +85,31 @@ export function UnitBarcodeScanner({
   async function drainQueue() {
     if (workingRef.current) return;
     workingRef.current = true;
-    setChecking(true);
+    setCheckingBoth(true);
     while (queueRef.current.length > 0) {
-      const code = queueRef.current.shift() as string;
+      const code = queueRef.current[0];
       const before = barcodeListProblem(listRef.current, code, max);
       if (before) {
-        setError(before);
+        queueRef.current.shift();
+        refuse(before);
         continue;
       }
       try {
         const inUse = barcodeInUseMessage(await resolveBarcode(code));
+        // Unmounted mid-lookup: the code stays queued for the next mount.
         if (!mountedRef.current) return;
+        queueRef.current.shift();
         const after = inUse ?? barcodeListProblem(listRef.current, code, max);
-        if (after) {
-          setError(after);
-          continue;
-        }
-        setError(null);
-        add(code);
+        if (after) refuse(after);
+        else add(code);
       } catch (err) {
         if (!mountedRef.current) return;
-        setError(errorMessage(err));
+        queueRef.current.shift();
+        refuse(`${code}: ${errorMessage(err)}`);
       }
     }
     workingRef.current = false;
-    setChecking(false);
+    setCheckingBoth(false);
   }
 
   function enqueue() {
@@ -94,6 +117,8 @@ export function UnitBarcodeScanner({
     if (!code) return;
     // Clear the box first, so the next scan isn't wiped when this one finishes.
     setScan('');
+    // A new run of scans starts with no refusals showing.
+    if (!workingRef.current && queueRef.current.length === 0) setErrors([]);
     queueRef.current.push(code);
     void drainQueue();
     scanRef.current?.focus();
@@ -101,10 +126,10 @@ export function UnitBarcodeScanner({
 
   function addWithoutBarcode() {
     if (max !== undefined && listRef.current.length >= max) {
-      setError(`All ${max} still open on the order are in the list`);
+      setErrors([`All ${max} still open on the order are in the list`]);
       return;
     }
-    setError(null);
+    setErrors([]);
     add(null);
     scanRef.current?.focus();
   }
@@ -139,7 +164,13 @@ export function UnitBarcodeScanner({
       </button>
       {checking && <p className="mt-2 text-xs text-slate-500">Checking…</p>}
 
-      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+      {errors.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-sm text-red-600">
+          {errors.map((message, index) => (
+            <li key={index}>{message}</li>
+          ))}
+        </ul>
+      )}
 
       {barcodes.length > 0 && (
         <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200">

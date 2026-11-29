@@ -105,7 +105,7 @@ export function ReorderSuggestions() {
 
 function VendorGroup({ group, weeks, vendors }: { group: ReorderGroup; weeks: number; vendors: Vendor[] }) {
   const navigate = useNavigate();
-  const { confirm } = useDialog();
+  const { choose } = useDialog();
   const [qty, setQty] = useState<Record<string, string>>(() =>
     Object.fromEntries(group.rows.map((row) => [row.product_id, initialQty(row)])),
   );
@@ -150,13 +150,17 @@ function VendorGroup({ group, weeks, vendors }: { group: ReorderGroup; weeks: nu
     }
     setBusy(false);
     if (draft) {
-      const addToDraft = await confirm({
+      // Add, start a separate order, or neither: Escape or a click outside
+      // cancels, so a dismissal never starts a second order (4C review 2).
+      const choice = await choose({
         title: `${poLabel(draft)} is a draft for this vendor`,
         message: `Add ${result.lines.length === 1 ? 'this line' : `these ${result.lines.length} lines`} to ${poLabel(draft)}, or start a separate order?`,
         confirmLabel: `Add to ${poLabel(draft)}`,
-        cancelLabel: 'Start a new order',
+        secondaryLabel: 'Start a new order',
+        cancelLabel: 'Cancel',
       });
-      if (addToDraft) {
+      if (choice === null) return;
+      if (choice === 'confirm') {
         navigate(`/purchase-orders/${draft.id}`, { state: { addLines: result.lines } });
         return;
       }

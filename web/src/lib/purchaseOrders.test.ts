@@ -149,6 +149,6 @@ describe('mergeLineDrafts', () => {
 describe('totals in whole cents', () => {
   it('adds line totals without floating-point drift', () => {
     expect(po.poTotal([line(3, 0, 0.1), line(7, 0, 0.7)])).toBe(5.2);
-    expect(po.lineTotalCents(line(2.5, 0, 19.99))).toBe(4998);
+    expect(po.poLineTotalCents(line(2.5, 0, 19.99))).toBe(4998);
   });
 });

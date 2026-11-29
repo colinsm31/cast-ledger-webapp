@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useBack } from '../../app/BackContext';
+import { useBack, useConfirmLeave, useUnsavedChanges } from '../../app/BackContext';
 import { useDialog } from '../../components/Dialog';
 import { LoadError } from '../../components/LoadError';
 import { Spinner } from '../../components/Spinner';
@@ -38,6 +38,20 @@ export function ReceivePurchaseOrderPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Racquet lines whose scans are still being looked up: Receive waits for them.
+  const [checkingLines, setCheckingLines] = useState<Set<string>>(new Set());
+  const anythingEntered = Object.values(drafts).some((draft) => draft.qty.trim() !== '' || draft.barcodes.length > 0);
+  useUnsavedChanges(anythingEntered && !busy);
+  const confirmLeave = useConfirmLeave();
+
+  function setLineChecking(lineId: string, checking: boolean) {
+    setCheckingLines((current) => {
+      const next = new Set(current);
+      if (checking) next.add(lineId);
+      else next.delete(lineId);
+      return next;
+    });
+  }
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -179,6 +193,7 @@ export function ReceivePurchaseOrderPage() {
                         [line.id]: { ...current[line.id], barcodes: update(current[line.id].barcodes) },
                       }))
                     }
+                    onCheckingChange={(checking) => setLineChecking(line.id, checking)}
                   />
                 </div>
               )}
@@ -197,12 +212,17 @@ export function ReceivePurchaseOrderPage() {
       <div className="flex gap-2">
         <button
           onClick={() => void submit()}
-          disabled={busy}
+          disabled={busy || checkingLines.size > 0}
           className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
         >
           {busy ? 'Receiving…' : 'Receive'}
         </button>
-        <button onClick={() => navigate(orderPath)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">
+        <button
+          onClick={async () => {
+            if (await confirmLeave()) navigate(orderPath);
+          }}
+          className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+        >
           Cancel
         </button>
       </div>

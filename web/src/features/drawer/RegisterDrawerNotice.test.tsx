@@ -20,7 +20,7 @@ const { RegisterDrawerNotice } = await import('./RegisterDrawerNotice');
 function renderNotice(cashNeedsDrawer = true, timeZone: string | null = 'America/Chicago') {
   return render(
     <MemoryRouter>
-      <RegisterDrawerNotice cashNeedsDrawer={cashNeedsDrawer} timeZone={timeZone} />
+      <RegisterDrawerNotice settings={{ cash_needs_drawer: cashNeedsDrawer, time_zone: timeZone }} />
     </MemoryRouter>,
   );
 }
