@@ -41,7 +41,7 @@ export function ProductDetailPage() {
     const isLatest = startRequest();
     const { data: prod, error: prodErr } = await supabase
       .from('products')
-      .select('*, categories(name)')
+      .select('*, categories(name), vendors(name)')
       .eq('id', productId)
       .single();
     if (!isLatest()) return;
@@ -185,6 +185,8 @@ export function ProductDetailPage() {
           {product.reorder_point != null && <Row label="Reorder point" value={String(product.reorder_point)} />}
           {product.barcode && <Row label="UPC" value={product.barcode} />}
           {product.sku && <Row label="SKU" value={product.sku} />}
+          {product.vendors && <Row label="Vendor" value={product.vendors.name} />}
+          {product.vendor_sku && <Row label="Vendor SKU" value={product.vendor_sku} />}
           {Object.entries(product.attributes ?? {}).map(([key, value]) => (
             <Row key={key} label={key} value={displayStored(value)} />
           ))}

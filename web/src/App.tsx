@@ -39,6 +39,8 @@ import { CustomerDetailPage } from './features/customers/CustomerDetailPage';
 import { NewStringJobPage } from './features/customers/NewStringJobPage';
 import { StringJobsPage } from './features/stringjobs/StringJobsPage';
 import { StringJobDetailPage } from './features/stringjobs/StringJobDetailPage';
+import { PurchasingPage } from './features/purchasing/PurchasingPage';
+import { VendorPage } from './features/purchasing/VendorPage';
 
 function SetupNeeded() {
   return (
@@ -110,6 +112,9 @@ function Gate() {
         <Route path="/drawer" element={<DrawerPage />} />
         <Route path="/end-of-day" element={<EndOfDayPage />} />
         <Route path="/reports" element={<RequireAdmin><ReportsPage /></RequireAdmin>} />
+        <Route path="/purchasing" element={<RequireAdmin><PurchasingPage /></RequireAdmin>} />
+        <Route path="/vendors/new" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
+        <Route path="/vendors/:vendorId" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
         <Route element={<RequireAdmin><SettingsLayout /></RequireAdmin>}>
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/categories" element={<CategoriesPage />} />

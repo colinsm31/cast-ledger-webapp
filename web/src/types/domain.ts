@@ -55,6 +55,9 @@ export interface Product {
   is_active: boolean;
   /** Shown as a one-tap button at the register (0060). */
   quick_pick: boolean;
+  /** The vendor this product is usually ordered from, and its code there (0119). */
+  vendor_id: string | null;
+  vendor_sku: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -62,6 +65,8 @@ export interface Product {
 // A product joined with its category (PostgREST embedded select).
 export interface ProductWithCategory extends Product {
   categories: { name: string } | null;
+  /** The default vendor's name, when the select asks for it. */
+  vendors?: { name: string } | null;
 }
 
 // One physical serialized item (e.g. an individual racket) under a product.
