@@ -100,3 +100,35 @@ describe('productToLineDraft', () => {
     expect(po.productToLineDraft(product, 'v-2')).toMatchObject({ vendorSku: '' });
   });
 });
+
+describe('receiving', () => {
+  const stringLine = { ...line(12, 5, 7.5), id: 's', products: { brand: 'Lux', name: 'ALU', is_serialized: false } };
+  const racquetLine = { ...line(3, 1, 140), id: 'r' };
+  const order = { id: 'po', status: 'sent' as const, po_lines: [stringLine, racquetLine] };
+  const drafts = (s: Partial<import('./purchaseOrders').ReceiveLineDraft>, r: Partial<import('./purchaseOrders').ReceiveLineDraft>) => ({
+    s: { ...po.emptyReceiveLine(stringLine), ...s },
+    r: { ...po.emptyReceiveLine(racquetLine), ...r },
+  });
+
+  it('needs something to have arrived', () => {
+    expect(po.receiveProblem(order, drafts({}, {}))).toBe('Enter what arrived.');
+  });
+
+  it('takes no more than is open on a line', () => {
+    expect(po.receiveProblem(order, drafts({ qty: '8' }, {}))).toBe('Lux ALU: only 7 still open on the order.');
+    expect(po.receiveProblem(order, drafts({}, { barcodes: ['A', 'B', null] }))).toBe(
+      'Wilson Pro Staff: only 2 still open on the order.',
+    );
+    expect(po.receiveProblem(order, drafts({ qty: '7' }, { barcodes: ['A', null] }))).toBeNull();
+  });
+
+  it('sends only lines with something in, and a cost only when it changed', () => {
+    expect(po.receivePayload(order, drafts({ qty: '2' }, { barcodes: ['A', null] }))).toEqual([
+      { po_line_id: 's', qty: 2 },
+      { po_line_id: 'r', barcodes: ['A', null] },
+    ]);
+    expect(po.receivePayload(order, drafts({ qty: '2', unitCost: '7.25' }, {}))).toEqual([
+      { po_line_id: 's', qty: 2, unit_cost: 7.25 },
+    ]);
+  });
+});

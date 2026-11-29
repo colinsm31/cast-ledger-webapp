@@ -10,6 +10,7 @@ import { errorMessage } from '../../lib/errors';
 import { formatMoney } from '../../lib/money';
 import {
   draftTotal,
+  fetchPoReceipts,
   fetchPurchaseOrder,
   lineOpenQty,
   lineToDraft,
@@ -23,6 +24,7 @@ import {
   savePurchaseOrder,
   setPurchaseOrderStatus,
   type OrderableProduct,
+  type PoReceipt,
   type PoLineDraft,
   type PurchaseOrder,
   type PurchaseOrderAction,
@@ -30,6 +32,7 @@ import {
 import { fetchVendors, type Vendor } from '../../lib/vendors';
 import { PoProductSearch } from './PoProductSearch';
 import { PoProgressBadge } from './PoProgressBadge';
+import { PoReceiptsList } from './PoReceiptsList';
 
 const inputClass =
   'w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -46,6 +49,7 @@ export function PurchaseOrderPage() {
   useBack(PURCHASE_ORDERS_TAB);
 
   const [order, setOrder] = useState<PurchaseOrder | null>(null);
+  const [receipts, setReceipts] = useState<PoReceipt[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [vendorId, setVendorId] = useState(searchParams.get('vendor') ?? '');
   const [lines, setLines] = useState<PoLineDraft[]>([]);
@@ -59,11 +63,13 @@ export function PurchaseOrderPage() {
   const load = useCallback(async () => {
     setLoadError(null);
     try {
-      const [vendorList, loaded] = await Promise.all([
+      const [vendorList, loaded, receiptList] = await Promise.all([
         isAdmin ? fetchVendors() : Promise.resolve([] as Vendor[]),
         poId ? fetchPurchaseOrder(poId) : Promise.resolve(null),
+        poId ? fetchPoReceipts(poId) : Promise.resolve([] as PoReceipt[]),
       ]);
       setVendors(vendorList);
+      setReceipts(receiptList);
       if (loaded) {
         setOrder(loaded);
         setVendorId(loaded.vendor_id);
@@ -349,6 +355,15 @@ export function PurchaseOrderPage() {
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       <div className="flex flex-wrap gap-2">
+        {order?.status === 'sent' && (
+          <button
+            onClick={() => (dirty ? setError('Save your changes first.') : navigate(`/purchase-orders/${order.id}/receive`))}
+            disabled={busy}
+            className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+          >
+            Receive delivery
+          </button>
+        )}
         {editable && (
           <button
             onClick={() => void save()}
@@ -389,6 +404,7 @@ export function PurchaseOrderPage() {
           {isNew ? 'Cancel' : 'Done'}
         </button>
       </div>
+      {order && receipts.length > 0 && <PoReceiptsList order={order} receipts={receipts} showCosts={isAdmin} />}
     </div>
   );
 }

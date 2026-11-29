@@ -6,6 +6,7 @@
 import { supabase } from './supabase';
 import { formatMoney, hasSubCent, roundCents } from './money';
 import { parseNumberField } from './numberInput';
+import type { StaffRef } from './staff';
 
 export type PurchaseOrderStatus = 'draft' | 'sent' | 'closed' | 'cancelled';
 export type PurchaseOrderAction = 'send' | 'close' | 'cancel';
@@ -232,4 +233,103 @@ export function productToLineDraft(product: OrderableProduct, vendorId: string, 
     vendorSku: product.vendor_id === vendorId ? (product.vendor_sku ?? '') : '',
     received: 0,
   };
+}
+
+// MARK: - Receiving (0121)
+
+/** What's typed for one line on the receive screen. */
+export interface ReceiveLineDraft {
+  qty: string;
+  /** Racquets: one entry per frame, null for one with no barcode yet. */
+  barcodes: (string | null)[];
+  /** Blank keeps the order's cost; only admins see and change it. */
+  unitCost: string;
+}
+
+export function emptyReceiveLine(line: Pick<PoLine, 'unit_cost'>): ReceiveLineDraft {
+  return { qty: '', barcodes: [], unitCost: line.unit_cost == null ? '' : Number(line.unit_cost).toFixed(2) };
+}
+
+/** How many a receive line is taking in. */
+export function receiveLineQty(line: PoLine, draft: ReceiveLineDraft): number {
+  if (line.products?.is_serialized) return draft.barcodes.length;
+  return Number(draft.qty.trim()) || 0;
+}
+
+/** The first thing wrong with the receive screen, or null when it can be sent. */
+export function receiveProblem(
+  order: Pick<PurchaseOrder, 'status' | 'po_lines'>,
+  drafts: Record<string, ReceiveLineDraft>,
+): string | null {
+  let any = false;
+  for (const line of order.po_lines) {
+    const draft = drafts[line.id];
+    if (!draft) continue;
+    const label = productLabel(line.products);
+    const open = lineOpenQty(line, order.status);
+    if (!line.products?.is_serialized) {
+      const qty = parseNumberField(draft.qty, `${label} quantity`, 'halves', { max: PO_LINE_QTY_MAX });
+      if ('error' in qty) return qty.error;
+    }
+    const qty = receiveLineQty(line, draft);
+    if (qty > open) return `${label}: only ${open} still open on the order.`;
+    const cost = parseNumberField(draft.unitCost, `${label} unit cost`);
+    if ('error' in cost) return cost.error;
+    if (hasSubCent(draft.unitCost)) return `${label} unit cost: use at most 2 decimal places.`;
+    if (qty > 0) any = true;
+  }
+  return any ? null : 'Enter what arrived.';
+}
+
+/**
+ * p_lines for receive_purchase_order: only lines with something in. The cost
+ * is sent only when an admin changed it, so staff never send one.
+ */
+export function receivePayload(order: Pick<PurchaseOrder, 'po_lines'>, drafts: Record<string, ReceiveLineDraft>) {
+  return order.po_lines.flatMap((line) => {
+    const draft = drafts[line.id];
+    if (!draft || receiveLineQty(line, draft) === 0) return [];
+    const typedCost = draft.unitCost.trim() ? Number(draft.unitCost.trim()) : null;
+    const costChanged = typedCost !== (line.unit_cost == null ? null : Number(line.unit_cost));
+    return [
+      {
+        po_line_id: line.id,
+        ...(line.products?.is_serialized ? { barcodes: draft.barcodes } : { qty: Number(draft.qty.trim()) }),
+        ...(costChanged ? { unit_cost: typedCost } : {}),
+      },
+    ];
+  });
+}
+
+export async function receivePurchaseOrder(
+  order: Pick<PurchaseOrder, 'id' | 'po_lines'>,
+  drafts: Record<string, ReceiveLineDraft>,
+  note: string,
+): Promise<string> {
+  const { data, error } = await supabase.rpc('receive_purchase_order', {
+    p_po_id: order.id,
+    p_lines: receivePayload(order, drafts),
+    p_note: note.trim() || null,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export interface PoReceipt {
+  id: string;
+  received_at: string;
+  note: string | null;
+  received_by_staff: StaffRef | null;
+  po_receipt_lines: { po_line_id: string; qty: number; unit_cost: number | null }[];
+}
+
+/** An order's deliveries, oldest first. */
+export async function fetchPoReceipts(orderId: string): Promise<PoReceipt[]> {
+  const { data, error } = await supabase
+    .from('po_receipts')
+    .select('id, received_at, note, received_by_staff:profiles!po_receipts_received_by_fkey(email), po_receipt_lines(po_line_id, qty, unit_cost)')
+    .eq('purchase_order_id', orderId)
+    .order('received_at');
+  if (error) throw error;
+  return (data ?? []) as unknown as PoReceipt[];
 }

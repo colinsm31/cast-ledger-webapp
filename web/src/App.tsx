@@ -42,6 +42,7 @@ import { StringJobDetailPage } from './features/stringjobs/StringJobDetailPage';
 import { PurchasingPage } from './features/purchasing/PurchasingPage';
 import { VendorPage } from './features/purchasing/VendorPage';
 import { PurchaseOrderPage } from './features/purchasing/PurchaseOrderPage';
+import { ReceivePurchaseOrderPage } from './features/purchasing/ReceivePurchaseOrderPage';
 
 function SetupNeeded() {
   return (
@@ -116,6 +117,7 @@ function Gate() {
         <Route path="/purchasing" element={<PurchasingPage />} />
         <Route path="/purchase-orders/new" element={<RequireAdmin><PurchaseOrderPage /></RequireAdmin>} />
         <Route path="/purchase-orders/:poId" element={<PurchaseOrderPage />} />
+        <Route path="/purchase-orders/:poId/receive" element={<ReceivePurchaseOrderPage />} />
         <Route path="/vendors/new" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
         <Route path="/vendors/:vendorId" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
         <Route element={<RequireAdmin><SettingsLayout /></RequireAdmin>}>
