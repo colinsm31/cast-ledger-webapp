@@ -1,32 +1,49 @@
 import { useSearchParams } from 'react-router-dom';
 import { useBack } from '../../app/BackContext';
+import { useAuth } from '../../auth/AuthContext';
 import { TabButton } from '../../components/TabButton';
+import { PurchaseOrdersList } from './PurchaseOrdersList';
 import { VendorsList } from './VendorsList';
 
-// Purchasing: vendors, and (as they're added) purchase orders and reorder
-// suggestions. The open tab is kept in the address so Back returns to it.
+// Purchasing: purchase orders (everyone: staff receive against them) and, for
+// admins, vendors. The open tab is kept in the address so Back returns to it.
 
-const PurchasingTabs = {
-  vendors: 'vendors',
-} as const;
+interface PurchasingTab {
+  key: string;
+  label: string;
+  adminOnly: boolean;
+}
+
+const TABS: PurchasingTab[] = [
+  { key: 'orders', label: 'Purchase orders', adminOnly: false },
+  { key: 'vendors', label: 'Vendors', adminOnly: true },
+];
 
 export function PurchasingPage() {
   useBack('/');
+  const { isAdmin } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = searchParams.get('tab') ?? PurchasingTabs.vendors;
+  const tabs = TABS.filter((tab) => isAdmin || !tab.adminOnly);
+  const current = tabs.find((tab) => tab.key === searchParams.get('tab')) ?? tabs[0];
 
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold text-slate-900">Purchasing</h1>
-      <div className="flex flex-wrap gap-2 border-b border-slate-200">
-        <TabButton
-          active={tab === PurchasingTabs.vendors}
-          onClick={() => setSearchParams({ tab: PurchasingTabs.vendors }, { replace: true })}
-        >
-          Vendors
-        </TabButton>
-      </div>
-      {tab === PurchasingTabs.vendors && <VendorsList />}
+      {tabs.length > 1 && (
+        <div className="flex flex-wrap gap-2 border-b border-slate-200">
+          {tabs.map((tab) => (
+            <TabButton
+              key={tab.key}
+              active={tab.key === current.key}
+              onClick={() => setSearchParams({ tab: tab.key }, { replace: true })}
+            >
+              {tab.label}
+            </TabButton>
+          ))}
+        </div>
+      )}
+      {current.key === 'orders' && <PurchaseOrdersList />}
+      {current.key === 'vendors' && <VendorsList />}
     </div>
   );
 }
