@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useBack } from '../../app/BackContext';
+import { useBack, useConfirmLeave, useUnsavedChanges } from '../../app/BackContext';
 import { LoadError } from '../../components/LoadError';
 import { Spinner } from '../../components/Spinner';
 import { errorMessage } from '../../lib/errors';
 import { supabase } from '../../lib/supabase';
+import { fetchAllPages } from '../../lib/paging';
 import {
   emptyVendorDraft,
+  fetchVendor,
   vendorDraftProblem,
   vendorPayload,
   vendorSaveError,
   vendorToDraft,
   VendorLimits,
-  type Vendor,
   type VendorDraft,
 } from '../../lib/vendors';
 
@@ -44,27 +45,34 @@ export function VendorPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
+  const confirmLeave = useConfirmLeave();
 
   const load = useCallback(async () => {
     if (!vendorId) return;
     setLoadError(null);
-    const [vendorResult, productsResult] = await Promise.all([
-      supabase.from('vendors').select('*').eq('id', vendorId).single(),
-      supabase
-        .from('products')
-        .select('id, brand, name, vendor_sku, is_active')
-        .eq('vendor_id', vendorId)
-        .order('brand')
-        .order('name'),
-    ]);
-    const failure = vendorResult.error ?? productsResult.error;
-    if (failure) {
-      setLoadError(errorMessage(failure));
-      setLoading(false);
-      return;
+    try {
+      // Every product from this vendor, page by page past PostgREST's 1000 rows.
+      const [vendor, vendorProducts] = await Promise.all([
+        fetchVendor(vendorId),
+        fetchAllPages<VendorProduct>((from, to) =>
+          supabase
+            .from('products')
+            .select('id, brand, name, vendor_sku, is_active')
+            .eq('vendor_id', vendorId)
+            .order('brand')
+            .order('name')
+            .order('id')
+            .range(from, to),
+        ),
+      ]);
+      setDraft(vendorToDraft(vendor));
+      setProducts(vendorProducts);
+      setDirty(false);
+    } catch (err) {
+      setLoadError(errorMessage(err));
     }
-    setDraft(vendorToDraft(vendorResult.data as Vendor));
-    setProducts((productsResult.data ?? []) as VendorProduct[]);
     setLoading(false);
   }, [vendorId]);
 
@@ -75,6 +83,7 @@ export function VendorPage() {
   function update<K extends keyof VendorDraft>(key: K, value: VendorDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
     setSaved(false);
+    setDirty(true);
   }
 
   async function handleSave() {
@@ -92,7 +101,10 @@ export function VendorPage() {
       if (err) setError(vendorSaveError(err));
       // Row-level security turns a refused update into "no rows" rather than an error.
       else if (!data || data.length === 0) setError(vendorSaveError({ code: '42501' }));
-      else setSaved(true);
+      else {
+        setSaved(true);
+        setDirty(false);
+      }
       return;
     }
     const { data, error: err } = await supabase.from('vendors').insert(payload).select('id').single();
@@ -101,6 +113,7 @@ export function VendorPage() {
       setError(vendorSaveError(err));
       return;
     }
+    setDirty(false);
     navigate(`/vendors/${data.id}`, { replace: true });
   }
 
@@ -172,7 +185,12 @@ export function VendorPage() {
         >
           {saving ? 'Saving…' : isNew ? 'Add vendor' : 'Save changes'}
         </button>
-        <button onClick={() => navigate(VENDORS_TAB)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">
+        <button
+          onClick={async () => {
+            if (await confirmLeave()) navigate(VENDORS_TAB);
+          }}
+          className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+        >
           {isNew ? 'Cancel' : 'Done'}
         </button>
       </div>

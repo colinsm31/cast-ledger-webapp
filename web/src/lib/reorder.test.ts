@@ -7,6 +7,7 @@ const row = (patch: Partial<ReorderRow>): ReorderRow => ({
   brand: 'Lux',
   vendor_id: 'v-1',
   vendor: 'String House',
+  vendor_is_active: true,
   vendor_sku: 'LX-1',
   is_serialized: false,
   cost: 8,
@@ -20,6 +21,10 @@ const row = (patch: Partial<ReorderRow>): ReorderRow => ({
 });
 
 describe('groupByVendor', () => {
+  it('marks a group whose vendor is inactive', () => {
+    expect(groupByVendor([row({ vendor_is_active: false })])[0].vendorActive).toBe(false);
+  });
+
   it('groups in the report order, naming the no-vendor group', () => {
     const groups = groupByVendor([
       row({ product_id: 'a' }),
@@ -38,17 +43,29 @@ describe('groupByVendor', () => {
 describe('suggestionsToLines', () => {
   const rows = [row({ product_id: 'a' }), row({ product_id: 'b', cost: null }), row({ product_id: 'c' })];
 
-  it('takes the ticked rows with a quantity, at their cost and vendor SKU', () => {
-    expect(suggestionsToLines(rows, { a: '4', b: '2', c: '0' }, new Set(['a', 'b', 'c']), 'v-1')).toEqual([
-      { productId: 'a', label: 'Lux ALU', isSerialized: false, qty: '4', unitCost: '8.00', vendorSku: 'LX-1', received: 0 },
-      { productId: 'b', label: 'Lux ALU', isSerialized: false, qty: '2', unitCost: '', vendorSku: 'LX-1', received: 0 },
-    ]);
+  it('takes the ticked rows, at their cost and vendor SKU', () => {
+    expect(suggestionsToLines(rows, { a: '4', b: '2.5' }, new Set(['a', 'b']), 'v-1')).toEqual({
+      lines: [
+        { productId: 'a', label: 'Lux ALU', isSerialized: false, qty: '4', unitCost: '8.00', vendorSku: 'LX-1', received: 0 },
+        { productId: 'b', label: 'Lux ALU', isSerialized: false, qty: '2.5', unitCost: '', vendorSku: 'LX-1', received: 0 },
+      ],
+    });
   });
 
   it('leaves out unticked rows, and the SKU when ordering from another vendor', () => {
-    const lines = suggestionsToLines(rows, {}, new Set(['c']), 'v-9');
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ productId: 'c', qty: '9', vendorSku: '' });
+    const result = suggestionsToLines(rows, {}, new Set(['c']), 'v-9');
+    expect(result).toEqual({ lines: [expect.objectContaining({ productId: 'c', qty: '9', vendorSku: '' })] });
+  });
+
+  it('names a ticked row whose quantity is wrong, instead of leaving it off', () => {
+    expect(suggestionsToLines(rows, { a: '2o' }, new Set(['a']), 'v-1')).toHaveProperty('error');
+    expect(suggestionsToLines(rows, { a: '0x10' }, new Set(['a']), 'v-1')).toHaveProperty('error');
+    expect(suggestionsToLines(rows, { a: '0' }, new Set(['a']), 'v-1')).toEqual({
+      error: 'Lux ALU: enter a quantity of 1 or more, or untick it.',
+    });
+    const racquet = [row({ product_id: 'r', product: 'Pro Staff', is_serialized: true })];
+    expect(suggestionsToLines(racquet, { r: '1.5' }, new Set(['r']), 'v-1')).toHaveProperty('error');
+    expect(suggestionsToLines(rows, {}, new Set(), 'v-1')).toEqual({ error: 'Tick at least one product to order.' });
   });
 });
 

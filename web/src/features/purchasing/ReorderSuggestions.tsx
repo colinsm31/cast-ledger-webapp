@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CsvButton } from '../../components/CsvButton';
+import { useDialog } from '../../components/Dialog';
 import { LoadError } from '../../components/LoadError';
 import { Spinner } from '../../components/Spinner';
 import { csvFileNameForToday, downloadCsv } from '../../lib/csv';
 import { browserTimeZone } from '../../lib/emailReceipt';
+import { errorMessage } from '../../lib/errors';
+import { fetchOpenDraftForVendor, poLabel } from '../../lib/purchaseOrders';
 import { useSettings } from '../../lib/settings';
 import { fetchVendors, type Vendor } from '../../lib/vendors';
 import {
@@ -24,23 +27,33 @@ const inputClass =
 
 // Low-stock products by vendor (admins), with sales over the last few weeks
 // and what's already on order. Tick lines, adjust quantities, and start a
-// purchase order for a vendor with them filled in.
+// purchase order for a vendor with them filled in (or add them to its draft).
 export function ReorderSuggestions() {
-  const { settings } = useSettings();
+  const { settings, error: settingsError } = useSettings();
   const [weeks, setWeeks] = useState<number>(DEFAULT_REORDER_WEEKS);
-  const timeZone = settings?.time_zone ?? browserTimeZone() ?? 'UTC';
-  const { rows, error, retry } = useReport<ReorderRow>('report_reorder_suggestions', {
-    p_weeks: weeks,
-    p_time_zone: timeZone,
-  });
+  // Wait for the shop's time zone before loading, so the list loads once (a
+  // second load would wipe typed quantities). If settings can't load, the
+  // browser's time zone stands in.
+  const timeZone = settings ? (settings.time_zone ?? browserTimeZone() ?? 'UTC') : settingsError ? (browserTimeZone() ?? 'UTC') : null;
+  const { rows, error, retry } = useReport<ReorderRow>(
+    'report_reorder_suggestions',
+    timeZone ? { p_weeks: weeks, p_time_zone: timeZone } : null,
+  );
   const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [vendorsError, setVendorsError] = useState<string | null>(null);
+
+  const loadVendors = useCallback(async () => {
+    setVendorsError(null);
+    try {
+      setVendors(await fetchVendors());
+    } catch (err) {
+      setVendorsError(`Couldn't load vendors: ${errorMessage(err)}`);
+    }
+  }, []);
 
   useEffect(() => {
-    // Only the "No vendor" group needs the list; a failure just leaves it empty.
-    fetchVendors()
-      .then(setVendors)
-      .catch(() => setVendors([]));
-  }, []);
+    void loadVendors();
+  }, [loadVendors]);
 
   const groups = useMemo(() => (rows ? groupByVendor(rows) : []), [rows]);
 
@@ -69,9 +82,10 @@ export function ReorderSuggestions() {
         />
       </div>
       <p className="text-xs text-slate-500">
-        Products at or below their reorder point (on hand, or available after string promised to open jobs). Suggested =
-        reorder point + sold in the period − available − on order.
+        Products at or below their reorder point (on hand, or available after string promised to open jobs). Sold
+        includes string used on jobs. Suggested = reorder point + sold in the period − available − on order.
       </p>
+      {vendorsError && <LoadError message={vendorsError} onRetry={() => void loadVendors()} />}
       {!rows ? (
         <Spinner label="Loading suggestions…" />
       ) : groups.length === 0 ? (
@@ -91,14 +105,18 @@ export function ReorderSuggestions() {
 
 function VendorGroup({ group, weeks, vendors }: { group: ReorderGroup; weeks: number; vendors: Vendor[] }) {
   const navigate = useNavigate();
+  const { confirm } = useDialog();
   const [qty, setQty] = useState<Record<string, string>>(() =>
     Object.fromEntries(group.rows.map((row) => [row.product_id, initialQty(row)])),
   );
   const [picked, setPicked] = useState<Set<string>>(
     () => new Set(group.rows.filter((row) => Number(row.suggested_qty) > 0).map((row) => row.product_id)),
   );
-  const [orderVendorId, setOrderVendorId] = useState(group.vendorId ?? '');
+  // An inactive default vendor can't take a new order, so that group picks one too.
+  const needsVendorChoice = group.vendorId === null || !group.vendorActive;
+  const [orderVendorId, setOrderVendorId] = useState(needsVendorChoice ? '' : (group.vendorId ?? ''));
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   function toggle(productId: string) {
     setPicked((current) => {
@@ -109,22 +127,49 @@ function VendorGroup({ group, weeks, vendors }: { group: ReorderGroup; weeks: nu
     });
   }
 
-  function startOrder() {
+  async function startOrder() {
     if (!orderVendorId) {
       setError('Choose the vendor to order these from.');
       return;
     }
-    const lines = suggestionsToLines(group.rows, qty, picked, orderVendorId);
-    if (lines.length === 0) {
-      setError('Tick at least one product with a quantity of 1 or more.');
+    const result = suggestionsToLines(group.rows, qty, picked, orderVendorId);
+    if ('error' in result) {
+      setError(result.error);
       return;
     }
-    navigate(`/purchase-orders/new?vendor=${encodeURIComponent(orderVendorId)}`, { state: { lines } });
+    setError(null);
+    setBusy(true);
+    // A draft already waiting for this vendor: add to it rather than start a second order.
+    let draft: Awaited<ReturnType<typeof fetchOpenDraftForVendor>> = null;
+    try {
+      draft = await fetchOpenDraftForVendor(orderVendorId);
+    } catch (err) {
+      setBusy(false);
+      setError(errorMessage(err));
+      return;
+    }
+    setBusy(false);
+    if (draft) {
+      const addToDraft = await confirm({
+        title: `${poLabel(draft)} is a draft for this vendor`,
+        message: `Add these ${result.lines.length} line${result.lines.length === 1 ? '' : 's'} to ${poLabel(draft)}, or start a separate order?`,
+        confirmLabel: `Add to ${poLabel(draft)}`,
+        cancelLabel: 'Start a new order',
+      });
+      if (addToDraft) {
+        navigate(`/purchase-orders/${draft.id}`, { state: { addLines: result.lines } });
+        return;
+      }
+    }
+    navigate(`/purchase-orders/new?vendor=${encodeURIComponent(orderVendorId)}`, { state: { lines: result.lines } });
   }
 
   return (
     <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-      <h2 className="text-sm font-semibold text-slate-800">{group.vendorName}</h2>
+      <h2 className="text-sm font-semibold text-slate-800">
+        {group.vendorName}
+        {!group.vendorActive && <span className="ml-2 text-xs font-normal text-slate-500">(inactive vendor)</span>}
+      </h2>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -174,7 +219,7 @@ function VendorGroup({ group, weeks, vendors }: { group: ReorderGroup; weeks: nu
         </table>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {group.vendorId === null && (
+        {needsVendorChoice && (
           <select
             aria-label="Vendor to order from"
             value={orderVendorId}
@@ -192,10 +237,11 @@ function VendorGroup({ group, weeks, vendors }: { group: ReorderGroup; weeks: nu
           </select>
         )}
         <button
-          onClick={startOrder}
-          className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700"
+          onClick={() => void startOrder()}
+          disabled={busy}
+          className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
         >
-          Start a purchase order{group.vendorId ? ` for ${group.vendorName}` : ''}
+          Start a purchase order{needsVendorChoice ? '' : ` for ${group.vendorName}`}
         </button>
         {error && <p className="text-sm text-red-600">{error}</p>}
       </div>

@@ -1,15 +1,20 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../../lib/errors';
 import { resolveBarcode } from '../scan/resolveBarcode';
-import { barcodeCanonical, barcodeInUseMessage } from './barcodeClash';
+import { barcodeInUseMessage, barcodeListProblem } from './barcodeClash';
 
 /** One frame being received: its scanned barcode, or null for one without a barcode yet. */
 export type PendingBarcode = string | null;
 
+/** Changes the list from whatever it is now (React's functional update). */
+export type BarcodeListUpdate = (update: (current: PendingBarcode[]) => PendingBarcode[]) => void;
+
 // The scan list for receiving racquets: one personal barcode per frame, or a
 // frame with no barcode (it can get one, or a printed label, later). A code
 // already in the list or already used elsewhere is refused as it's scanned.
-// Used by a product's Receive sheet and by receiving against a purchase order.
+// Scans that arrive while one is being looked up wait their turn, so a fast
+// scanner never loses or doubles a frame (4C review). Used by a product's
+// Receive sheet and by receiving against a purchase order.
 export function UnitBarcodeScanner({
   barcodes,
   onChange,
@@ -17,51 +22,88 @@ export function UnitBarcodeScanner({
   autoFocus = true,
 }: {
   barcodes: PendingBarcode[];
-  onChange: (next: PendingBarcode[]) => void;
+  onChange: BarcodeListUpdate;
   /** The most frames that can be added (what's still open on an order). */
   max?: number;
   autoFocus?: boolean;
 }) {
   const [scan, setScan] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   const scanRef = useRef<HTMLInputElement>(null);
-  const full = max !== undefined && barcodes.length >= max;
+  // The list as it is now, including frames added since the last render.
+  const listRef = useRef(barcodes);
+  const queueRef = useRef<string[]>([]);
+  const workingRef = useRef(false);
+  const mountedRef = useRef(true);
 
-  async function addBarcode() {
+  useEffect(() => {
+    listRef.current = barcodes;
+  }, [barcodes]);
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
+
+  function add(next: PendingBarcode) {
+    listRef.current = [...listRef.current, next];
+    onChange((current) => {
+      if (next !== null && barcodeListProblem(current, next, max)) return current;
+      if (max !== undefined && current.length >= max) return current;
+      return [...current, next];
+    });
+  }
+
+  // Look up queued codes one at a time, each against the list as it is by then.
+  async function drainQueue() {
+    if (workingRef.current) return;
+    workingRef.current = true;
+    setChecking(true);
+    while (queueRef.current.length > 0) {
+      const code = queueRef.current.shift() as string;
+      const before = barcodeListProblem(listRef.current, code, max);
+      if (before) {
+        setError(before);
+        continue;
+      }
+      try {
+        const inUse = barcodeInUseMessage(await resolveBarcode(code));
+        if (!mountedRef.current) return;
+        const after = inUse ?? barcodeListProblem(listRef.current, code, max);
+        if (after) {
+          setError(after);
+          continue;
+        }
+        setError(null);
+        add(code);
+      } catch (err) {
+        if (!mountedRef.current) return;
+        setError(errorMessage(err));
+      }
+    }
+    workingRef.current = false;
+    setChecking(false);
+  }
+
+  function enqueue() {
     const code = scan.trim();
     if (!code) return;
-    if (full) {
-      setError(`All ${max} still open on the order are in the list`);
-      return;
-    }
-    if (barcodes.some((existing) => existing && barcodeCanonical(existing) === barcodeCanonical(code))) {
-      setError(`Barcode ${code} is already in this list`);
-      return;
-    }
-    // A code means one thing: say so now rather than when the list is submitted.
-    try {
-      const inUse = barcodeInUseMessage(await resolveBarcode(code));
-      if (inUse) {
-        setError(inUse);
-        return;
-      }
-    } catch (err) {
-      setError(errorMessage(err));
-      return;
-    }
-    setError(null);
-    onChange([...barcodes, code]);
+    // Clear the box first, so the next scan isn't wiped when this one finishes.
     setScan('');
+    queueRef.current.push(code);
+    void drainQueue();
     scanRef.current?.focus();
   }
 
   function addWithoutBarcode() {
-    if (full) {
+    if (max !== undefined && listRef.current.length >= max) {
       setError(`All ${max} still open on the order are in the list`);
       return;
     }
     setError(null);
-    onChange([...barcodes, null]);
+    add(null);
     scanRef.current?.focus();
   }
 
@@ -76,7 +118,7 @@ export function UnitBarcodeScanner({
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
-              void addBarcode();
+              enqueue();
             }
           }}
           placeholder="Scan or type a barcode"
@@ -84,7 +126,7 @@ export function UnitBarcodeScanner({
           className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
         <button
-          onClick={() => void addBarcode()}
+          onClick={enqueue}
           className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700"
         >
           Add
@@ -93,6 +135,7 @@ export function UnitBarcodeScanner({
       <button onClick={addWithoutBarcode} className="mt-2 text-sm font-medium text-blue-600 hover:underline">
         + Add a unit without a barcode
       </button>
+      {checking && <p className="mt-2 text-xs text-slate-500">Checking…</p>}
 
       {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
 
@@ -104,7 +147,10 @@ export function UnitBarcodeScanner({
                 {barcode ?? 'No barcode'}
               </span>
               <button
-                onClick={() => onChange(barcodes.filter((_, i) => i !== index))}
+                onClick={() => {
+                  listRef.current = listRef.current.filter((_, i) => i !== index);
+                  onChange((current) => current.filter((_, i) => i !== index));
+                }}
                 className="text-xs font-medium text-slate-400 hover:text-red-600"
               >
                 Remove

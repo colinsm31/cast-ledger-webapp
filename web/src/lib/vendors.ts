@@ -112,6 +112,13 @@ export async function fetchVendors(): Promise<Vendor[]> {
   return (data ?? []) as Vendor[];
 }
 
+/** One vendor; throws the database error (including "not found"). */
+export async function fetchVendor(id: string): Promise<Vendor> {
+  const { data, error } = await supabase.from('vendors').select('*').eq('id', id).single();
+  if (error) throw error;
+  return data as Vendor;
+}
+
 /** A duplicate name gets a plain message instead of the generic one. */
 export function vendorSaveError(error: { code?: string; message?: string }): string {
   if (error.code === '23505') return 'A vendor with that name already exists.';

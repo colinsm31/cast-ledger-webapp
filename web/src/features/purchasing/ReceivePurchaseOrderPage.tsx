@@ -173,7 +173,12 @@ export function ReceivePurchaseOrderPage() {
                     barcodes={draft.barcodes}
                     max={open}
                     autoFocus={false}
-                    onChange={(barcodes) => updateDraft(line.id, { barcodes })}
+                    onChange={(update) =>
+                      setDrafts((current) => ({
+                        ...current,
+                        [line.id]: { ...current[line.id], barcodes: update(current[line.id].barcodes) },
+                      }))
+                    }
                   />
                 </div>
               )}

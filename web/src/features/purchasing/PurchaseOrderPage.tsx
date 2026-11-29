@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useBack } from '../../app/BackContext';
+import { useBack, useConfirmLeave, useUnsavedChanges } from '../../app/BackContext';
 import { useAuth } from '../../auth/AuthContext';
 import { useDialog } from '../../components/Dialog';
 import { LoadError } from '../../components/LoadError';
@@ -14,6 +14,7 @@ import {
   fetchPurchaseOrder,
   lineOpenQty,
   lineToDraft,
+  mergeLineDrafts,
   poDraftProblem,
   poLabel,
   poProgress,
@@ -46,9 +47,15 @@ export function PurchaseOrderPage() {
   const isNew = !poId;
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  // Lines handed over from the reorder suggestions when starting a new order.
+  // Lines handed over from the reorder suggestions: a new order starts with
+  // them; an existing draft adds them to its own lines once it has loaded.
   const location = useLocation();
-  const handedLines = isNew ? ((location.state as { lines?: PoLineDraft[] } | null)?.lines ?? []) : [];
+  const handedState = location.state as { lines?: PoLineDraft[]; addLines?: PoLineDraft[] } | null;
+  const handedLines = isNew ? (handedState?.lines ?? []) : [];
+  const linesToAdd = useRef<PoLineDraft[]>(isNew ? [] : (handedState?.addLines ?? []));
+  // A vendor in the address must be an id (a mistyped link starts with none).
+  const vendorParam = searchParams.get('vendor') ?? '';
+  const startingVendor = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(vendorParam) ? vendorParam : '';
   const { isAdmin } = useAuth();
   const { confirm } = useDialog();
   useBack(PURCHASE_ORDERS_TAB);
@@ -56,7 +63,7 @@ export function PurchaseOrderPage() {
   const [order, setOrder] = useState<PurchaseOrder | null>(null);
   const [receipts, setReceipts] = useState<PoReceipt[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
-  const [vendorId, setVendorId] = useState(searchParams.get('vendor') ?? '');
+  const [vendorId, setVendorId] = useState(startingVendor);
   const [lines, setLines] = useState<PoLineDraft[]>(handedLines);
   const [note, setNote] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -79,21 +86,27 @@ export function PurchaseOrderPage() {
       if (loaded) {
         setOrder(loaded);
         setVendorId(loaded.vendor_id);
-        setLines(loaded.po_lines.map(lineToDraft));
         setNote(loaded.note ?? '');
-        setDirty(false);
+        const adding = linesToAdd.current;
+        linesToAdd.current = [];
+        setLines(mergeLineDrafts(loaded.po_lines.map(lineToDraft), adding));
+        setDirty(adding.length > 0);
+        // Forget the handed lines, so a reload doesn't add them a second time.
+        if (adding.length > 0) navigate(location.pathname, { replace: true, state: null });
       }
     } catch (err) {
       setLoadError(errorMessage(err));
     }
     setLoading(false);
-  }, [poId, isAdmin]);
+  }, [poId, isAdmin, navigate, location.pathname]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   const editable = isAdmin && (isNew || order?.status === 'draft' || order?.status === 'sent');
+  useUnsavedChanges(Boolean(editable) && (dirty || (isNew && lines.length > 0)));
+  const confirmLeave = useConfirmLeave();
 
   function changeLines(next: PoLineDraft[]) {
     setLines(next);
@@ -208,6 +221,8 @@ export function PurchaseOrderPage() {
             <select
               value={vendorId}
               onChange={(e) => {
+                // The other vendor's SKUs don't apply to this one.
+                if (e.target.value !== vendorId) setLines((current) => current.map((line) => ({ ...line, vendorSku: '' })));
                 setVendorId(e.target.value);
                 setDirty(true);
               }}
@@ -410,12 +425,18 @@ export function PurchaseOrderPage() {
             Print / PDF
           </Link>
         )}
-        <button onClick={() => navigate(PURCHASE_ORDERS_TAB)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">
+        <button
+          onClick={async () => {
+            if (await confirmLeave()) navigate(PURCHASE_ORDERS_TAB);
+          }}
+          className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+        >
           {isNew ? 'Cancel' : 'Done'}
         </button>
       </div>
       {isAdmin && order && (order.status === 'draft' || order.status === 'sent') && (
         <EmailPurchaseOrder
+          key={`${order.id}:${order.vendor_id}`}
           order={order}
           vendorEmail={vendors.find((vendor) => vendor.id === order.vendor_id)?.email ?? ''}
           unsavedChanges={dirty}

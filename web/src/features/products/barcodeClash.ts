@@ -27,3 +27,12 @@ export function barcodeInUseMessage(match: BarcodeMatch): string | null {
 export function barcodeCanonical(code: string): string {
   return /^0\d{12}$/.test(code) ? code.slice(1) : code;
 }
+
+/** Why a code can't join the list now, or null. */
+export function barcodeListProblem(list: (string | null)[], code: string, max?: number): string | null {
+  if (max !== undefined && list.length >= max) return `All ${max} still open on the order are in the list`;
+  if (list.some((existing) => existing && barcodeCanonical(existing) === barcodeCanonical(code))) {
+    return `Barcode ${code} is already in this list`;
+  }
+  return null;
+}

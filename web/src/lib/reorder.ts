@@ -3,7 +3,8 @@
 // vendor's group into a new purchase order.
 
 import { csvMoney, toCsv } from './csv';
-import type { PoLineDraft } from './purchaseOrders';
+import { PO_LINE_QTY_MAX, type PoLineDraft } from './purchaseOrders';
+import { parseNumberField } from './numberInput';
 
 /** The sales windows offered, in weeks. */
 export const REORDER_WEEK_CHOICES = [4, 8, 12] as const;
@@ -15,6 +16,8 @@ export interface ReorderRow {
   brand: string | null;
   vendor_id: string | null;
   vendor: string | null;
+  /** null when the product has no default vendor (0124). */
+  vendor_is_active: boolean | null;
   vendor_sku: string | null;
   is_serialized: boolean;
   cost: number | null;
@@ -30,6 +33,8 @@ export interface ReorderGroup {
   /** null for products with no default vendor. */
   vendorId: string | null;
   vendorName: string;
+  /** False for an inactive default vendor: the group picks another to order from. */
+  vendorActive: boolean;
   rows: ReorderRow[];
 }
 
@@ -41,7 +46,12 @@ export function groupByVendor(rows: ReorderRow[]): ReorderGroup[] {
   for (const row of rows) {
     let group = groups.find((existing) => existing.vendorId === row.vendor_id);
     if (!group) {
-      group = { vendorId: row.vendor_id, vendorName: row.vendor ?? NO_VENDOR_LABEL, rows: [] };
+      group = {
+        vendorId: row.vendor_id,
+        vendorName: row.vendor ?? NO_VENDOR_LABEL,
+        vendorActive: row.vendor_is_active !== false,
+        rows: [],
+      };
       groups.push(group);
     }
     group.rows.push(row);
@@ -55,32 +65,41 @@ export function initialQty(row: ReorderRow): string {
 }
 
 /**
- * Lines for a new purchase order from the ticked rows of one group, each
- * with the product's cost and vendor SKU (only when ordering from its own
- * default vendor). Rows with no positive whole/half quantity are skipped.
+ * Lines for a purchase order from the ticked rows of one group, each with the
+ * product's cost and vendor SKU (only when ordering from its own default
+ * vendor). Every ticked row needs a quantity of more than 0, in whole units for
+ * racquets and whole or half units otherwise; the first that hasn't one is
+ * named (4C review: a bad row was silently left off).
  */
 export function suggestionsToLines(
   rows: ReorderRow[],
   qtyByProduct: Record<string, string>,
   picked: Set<string>,
   vendorId: string,
-): PoLineDraft[] {
-  return rows.flatMap((row) => {
-    if (!picked.has(row.product_id)) return [];
-    const qty = Number((qtyByProduct[row.product_id] ?? initialQty(row)).trim());
-    if (!Number.isFinite(qty) || qty <= 0) return [];
-    return [
-      {
-        productId: row.product_id,
-        label: row.product,
-        isSerialized: row.is_serialized,
-        qty: String(qty),
-        unitCost: row.cost == null ? '' : Number(row.cost).toFixed(2),
-        vendorSku: row.vendor_id === vendorId ? (row.vendor_sku ?? '') : '',
-        received: 0,
-      },
-    ];
-  });
+): { lines: PoLineDraft[] } | { error: string } {
+  const lines: PoLineDraft[] = [];
+  for (const row of rows) {
+    if (!picked.has(row.product_id)) continue;
+    const typed = qtyByProduct[row.product_id] ?? initialQty(row);
+    const parsed = parseNumberField(typed, `${row.product} quantity`, row.is_serialized ? 'whole' : 'halves', {
+      max: PO_LINE_QTY_MAX,
+    });
+    if ('error' in parsed) return { error: parsed.error };
+    if (parsed.value == null || parsed.value <= 0) {
+      return { error: `${row.product}: enter a quantity of 1 or more, or untick it.` };
+    }
+    lines.push({
+      productId: row.product_id,
+      label: row.product,
+      isSerialized: row.is_serialized,
+      qty: String(parsed.value),
+      unitCost: row.cost == null ? '' : Number(row.cost).toFixed(2),
+      vendorSku: row.vendor_id === vendorId ? (row.vendor_sku ?? '') : '',
+      received: 0,
+    });
+  }
+  if (lines.length === 0) return { error: 'Tick at least one product to order.' };
+  return { lines };
 }
 
 export function reorderCsv(rows: ReorderRow[], weeks: number): string {

@@ -6,10 +6,17 @@ import { Spinner } from '../../components/Spinner';
 import { formatDate } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
 import { formatMoney } from '../../lib/money';
-import { fetchPurchaseOrder, poLabel, poTotal, productLabel, type PurchaseOrder } from '../../lib/purchaseOrders';
+import {
+  fetchPurchaseOrder,
+  lineTotalCents,
+  poLabel,
+  poTotal,
+  productLabel,
+  type PurchaseOrder,
+} from '../../lib/purchaseOrders';
+import { fromCents } from '../../lib/saleMath';
 import { useSettings } from '../../lib/settings';
-import { supabase } from '../../lib/supabase';
-import type { Vendor } from '../../lib/vendors';
+import { fetchVendor, type Vendor } from '../../lib/vendors';
 
 // A purchase order ready to print or save as a PDF (the print dialog's "Save
 // as PDF"), on letter paper. Outside the app's frame, like a receipt, so only
@@ -25,9 +32,7 @@ export function PurchaseOrderPrintPage() {
     setError(null);
     try {
       const loaded = await fetchPurchaseOrder(poId);
-      const { data, error: vendorError } = await supabase.from('vendors').select('*').eq('id', loaded.vendor_id).single();
-      if (vendorError) throw vendorError;
-      setVendor(data as Vendor);
+      setVendor(await fetchVendor(loaded.vendor_id));
       setOrder(loaded);
     } catch (err) {
       setError(errorMessage(err));
@@ -101,7 +106,7 @@ export function PurchaseOrderPrintPage() {
                   )}
                   {anyCost && (
                     <td className="py-1 pl-2 text-right">
-                      {line.unit_cost == null ? '' : formatMoney(Number(line.qty_ordered) * Number(line.unit_cost))}
+                      {line.unit_cost == null ? '' : formatMoney(fromCents(lineTotalCents(line)))}
                     </td>
                   )}
                 </tr>

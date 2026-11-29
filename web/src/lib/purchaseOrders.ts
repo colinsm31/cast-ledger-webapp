@@ -4,7 +4,9 @@
 // set_purchase_order_status.
 
 import { supabase } from './supabase';
-import { formatMoney, hasSubCent, roundCents } from './money';
+import { formatMoney, hasSubCent } from './money';
+import { fromCents, toCents } from './saleMath';
+import { fetchAllPages } from './paging';
 import { parseNumberField } from './numberInput';
 import type { StaffRef } from './staff';
 import { sendQueuedMessagesQuietly } from './sendNotifications';
@@ -74,9 +76,14 @@ export function isOpenOrder(order: Pick<PurchaseOrder, 'status'>): boolean {
   return order.status === 'draft' || order.status === 'sent';
 }
 
-/** The order's value at its unit costs (lines with no cost count as $0). */
+/** A line's value at its unit cost, in whole cents (no cost counts as $0). */
+export function lineTotalCents(line: Pick<PoLine, 'qty_ordered' | 'unit_cost'>): number {
+  return Math.round(Number(line.qty_ordered) * toCents(Number(line.unit_cost ?? 0)));
+}
+
+/** The order's value at its unit costs, added up in whole cents (lines with no cost count as $0). */
 export function poTotal(lines: Pick<PoLine, 'qty_ordered' | 'unit_cost'>[]): number {
-  return roundCents(lines.reduce((sum, line) => sum + Number(line.qty_ordered) * Number(line.unit_cost ?? 0), 0));
+  return fromCents(lines.reduce((sum, line) => sum + lineTotalCents(line), 0));
 }
 
 export function productLabel(product: { brand: string | null; name: string } | null): string {
@@ -145,25 +152,49 @@ export function poLinesPayload(lines: PoLineDraft[]) {
 /** The form's total at its typed costs. */
 export function draftTotal(lines: PoLineDraft[]): string {
   return formatMoney(
-    poTotal(
-      lines.map((line) => ({
-        qty_ordered: Number(line.qty) || 0,
-        unit_cost: Number(line.unitCost) || 0,
-      })),
-    ),
+    poTotal(lines.map((line) => ({ qty_ordered: Number(line.qty) || 0, unit_cost: Number(line.unitCost) || 0 }))),
   );
 }
 
 // MARK: - Database
 
+/** Every purchase order, newest first (page by page past PostgREST's 1000 rows). */
 export async function fetchPurchaseOrders(): Promise<PurchaseOrder[]> {
+  return fetchAllPages<PurchaseOrder>((from, to) =>
+    supabase
+      .from('purchase_orders')
+      .select(PO_COLUMNS)
+      .order('number', { ascending: false })
+      .order('line_no', { referencedTable: 'po_lines' })
+      .range(from, to),
+  );
+}
+
+/** The vendor's newest draft order, if one is waiting to be sent. */
+export async function fetchOpenDraftForVendor(vendorId: string): Promise<Pick<PurchaseOrder, 'id' | 'number'> | null> {
   const { data, error } = await supabase
     .from('purchase_orders')
-    .select(PO_COLUMNS)
+    .select('id, number')
+    .eq('vendor_id', vendorId)
+    .eq('status', 'draft')
     .order('number', { ascending: false })
-    .order('line_no', { referencedTable: 'po_lines' });
+    .limit(1);
   if (error) throw error;
-  return (data ?? []) as unknown as PurchaseOrder[];
+  return (data?.[0] as Pick<PurchaseOrder, 'id' | 'number'> | undefined) ?? null;
+}
+
+/**
+ * Lines added to an order's form: a product already on it gets the added
+ * quantity on top; a new one goes on the end.
+ */
+export function mergeLineDrafts(current: PoLineDraft[], added: PoLineDraft[]): PoLineDraft[] {
+  const merged = current.map((line) => ({ ...line }));
+  for (const line of added) {
+    const existing = merged.find((candidate) => candidate.productId === line.productId);
+    if (existing) existing.qty = String((Number(existing.qty) || 0) + (Number(line.qty) || 0));
+    else merged.push({ ...line });
+  }
+  return merged;
 }
 
 export async function fetchPurchaseOrder(id: string): Promise<PurchaseOrder> {
