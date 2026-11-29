@@ -3,10 +3,11 @@ import { useBack } from '../../app/BackContext';
 import { useAuth } from '../../auth/AuthContext';
 import { TabButton } from '../../components/TabButton';
 import { PurchaseOrdersList } from './PurchaseOrdersList';
+import { ReorderSuggestions } from './ReorderSuggestions';
 import { VendorsList } from './VendorsList';
 
 // Purchasing: purchase orders (everyone: staff receive against them) and, for
-// admins, vendors. The open tab is kept in the address so Back returns to it.
+// admins, reorder suggestions and vendors. The open tab is kept in the address so Back returns to it.
 
 interface PurchasingTab {
   key: string;
@@ -16,6 +17,7 @@ interface PurchasingTab {
 
 const TABS: PurchasingTab[] = [
   { key: 'orders', label: 'Purchase orders', adminOnly: false },
+  { key: 'reorder', label: 'Reorder', adminOnly: true },
   { key: 'vendors', label: 'Vendors', adminOnly: true },
 ];
 
@@ -43,6 +45,7 @@ export function PurchasingPage() {
         </div>
       )}
       {current.key === 'orders' && <PurchaseOrdersList />}
+      {current.key === 'reorder' && <ReorderSuggestions />}
       {current.key === 'vendors' && <VendorsList />}
     </div>
   );

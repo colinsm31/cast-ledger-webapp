@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useBack } from '../../app/BackContext';
 import { useAuth } from '../../auth/AuthContext';
 import { useDialog } from '../../components/Dialog';
@@ -44,6 +44,9 @@ export function PurchaseOrderPage() {
   const isNew = !poId;
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  // Lines handed over from the reorder suggestions when starting a new order.
+  const location = useLocation();
+  const handedLines = isNew ? ((location.state as { lines?: PoLineDraft[] } | null)?.lines ?? []) : [];
   const { isAdmin } = useAuth();
   const { confirm } = useDialog();
   useBack(PURCHASE_ORDERS_TAB);
@@ -52,7 +55,7 @@ export function PurchaseOrderPage() {
   const [receipts, setReceipts] = useState<PoReceipt[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [vendorId, setVendorId] = useState(searchParams.get('vendor') ?? '');
-  const [lines, setLines] = useState<PoLineDraft[]>([]);
+  const [lines, setLines] = useState<PoLineDraft[]>(handedLines);
   const [note, setNote] = useState('');
   const [dirty, setDirty] = useState(false);
   const [loading, setLoading] = useState(true);
