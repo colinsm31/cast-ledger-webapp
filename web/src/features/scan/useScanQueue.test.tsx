@@ -97,4 +97,15 @@ describe('useScanQueue', () => {
     expect(sent).toEqual(['a', 'a', 'b']);
     expect(results).toEqual(['A', 'B']);
   });
+
+  it('names a refused code once', async () => {
+    const refusals: string[] = [];
+    const failing = (code: string) =>
+      Promise.reject(new Error(code === 'x' ? 'No product or frame has the barcode x' : 'Network down'));
+    render(<Harness codes={['x', 'y']} lookup={failing} results={[]} refusals={refusals} />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(refusals).toEqual(['No product or frame has the barcode x', 'y: Network down']);
+  });
 });

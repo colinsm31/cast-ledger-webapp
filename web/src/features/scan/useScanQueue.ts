@@ -10,7 +10,7 @@ export interface ScanQueueHandlers<T> {
   lookup: (code: string) => Promise<T>;
   /** Uses the lookup's answer. Called only while the screen is still showing. */
   onResult: (code: string, result: T) => void;
-  /** A refused code, with why (a failed lookup reads "<code>: <error>"). */
+  /** A refused code, with why (a failed lookup reads "<code>: <error>", or just the error when it names the code). */
   onRefuse: (message: string) => void;
   /** Told when codes start and stop being looked up. */
   onCheckingChange?: (checking: boolean) => void;
@@ -76,7 +76,9 @@ export function useScanQueue<T>(handlers: ScanQueueHandlers<T>) {
       } catch (err) {
         if (replaced()) return;
         if (!changesData) queueRef.current.shift();
-        handlersRef.current.onRefuse(`${code}: ${errorMessage(err)}`);
+        // Named once: "<code>: <error>", unless the error already names the code.
+        const message = errorMessage(err);
+        handlersRef.current.onRefuse(message.includes(code) ? message : `${code}: ${message}`);
       }
     }
     workingRef.current = false;
