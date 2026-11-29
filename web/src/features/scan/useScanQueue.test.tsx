@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, render } from '@testing-library/react';
+import { StrictMode, useEffect, useRef } from 'react';
+import { useScanQueue } from './useScanQueue';
+
+afterEach(cleanup);
+
+// Each lookup waits until the test lets it finish, like a slow network.
+function slowLookups() {
+  const sent: string[] = [];
+  const pending: (() => void)[] = [];
+  const lookup = (code: string) =>
+    new Promise<string>((resolve) => {
+      sent.push(code);
+      pending.push(() => resolve(code.toUpperCase()));
+    });
+  async function finishAll() {
+    while (pending.length > 0) {
+      await act(async () => {
+        pending.shift()?.();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+  }
+  return { sent, lookup, finishAll };
+}
+
+function Harness({
+  codes,
+  lookup,
+  results,
+  refusals,
+  changesData,
+}: {
+  codes: string[];
+  lookup: (code: string) => Promise<string>;
+  results: string[];
+  refusals: string[];
+  changesData?: boolean;
+}) {
+  const queue = useScanQueue<string>({
+    precheck: (code) => (code === 'bad' ? 'bad is refused' : null),
+    lookup,
+    onResult: (_code, result) => results.push(result),
+    onRefuse: (message) => refusals.push(message),
+    lookupChangesData: changesData,
+  });
+  // Queued once, even though development mode runs the effect twice.
+  const queuedRef = useRef(false);
+  useEffect(() => {
+    if (queuedRef.current) return;
+    queuedRef.current = true;
+    for (const code of codes) queue.enqueue(code);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return <p>{queue.checking ? 'checking' : 'idle'}</p>;
+}
+
+describe('useScanQueue', () => {
+  it('looks codes up one at a time, in order, and refuses a precheck failure without a lookup', async () => {
+    const { sent, lookup, finishAll } = slowLookups();
+    const results: string[] = [];
+    const refusals: string[] = [];
+    render(<Harness codes={['a', 'bad', 'b']} lookup={lookup} results={results} refusals={refusals} />);
+    expect(sent).toEqual(['a']);
+    await finishAll();
+    expect(sent).toEqual(['a', 'b']);
+    expect(results).toEqual(['A', 'B']);
+    expect(refusals).toEqual(['bad is refused']);
+  });
+
+  it('never sends a recorded scan twice when development mode mounts the screen again mid-lookup', async () => {
+    const { sent, lookup, finishAll } = slowLookups();
+    const results: string[] = [];
+    render(
+      <StrictMode>
+        <Harness codes={['a', 'b']} lookup={lookup} results={results} refusals={[]} changesData />
+      </StrictMode>,
+    );
+    await finishAll();
+    // 'a' was being recorded when the screen remounted: it isn't sent again
+    // (the server has it), and its answer is dropped; the screen reloads it.
+    expect(sent).toEqual(['a', 'b']);
+    expect(results).toEqual(['B']);
+  });
+
+  it('looks a plain lookup up again after a remount, so no scan is lost', async () => {
+    const { sent, lookup, finishAll } = slowLookups();
+    const results: string[] = [];
+    render(
+      <StrictMode>
+        <Harness codes={['a', 'b']} lookup={lookup} results={results} refusals={[]} />
+      </StrictMode>,
+    );
+    await finishAll();
+    expect(sent).toEqual(['a', 'a', 'b']);
+    expect(results).toEqual(['A', 'B']);
+  });
+});
