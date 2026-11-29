@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { useBackTarget } from './BackContext';
+import { useBackTarget, useConfirmLeave } from './BackContext';
 import { useDialog } from '../components/Dialog';
 import { heldSaleSummary, useHeldSale } from '../lib/heldSale';
 import { customerName } from '../types/domain';
@@ -26,6 +26,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
   const backTarget = useBackTarget();
+  const confirmLeave = useConfirmLeave();
   const showBack = location.pathname !== '/';
 
   // Signing out discards a ticket in progress, so say so first.
@@ -117,7 +118,11 @@ export function AppShell() {
       <main className="mx-auto max-w-5xl px-4 py-6">
         {showBack && (
           <button
-            onClick={() => (backTarget ? navigate(backTarget) : navigate(-1))}
+            onClick={async () => {
+              if (!(await confirmLeave())) return;
+              if (backTarget) navigate(backTarget);
+              else navigate(-1);
+            }}
             className="mb-4 flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-blue-700"
           >
             <span aria-hidden>‹</span> Back

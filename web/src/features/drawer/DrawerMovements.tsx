@@ -20,10 +20,13 @@ const KIND_LABELS: Record<DrawerMovementKind, string> = { paid_in: 'Paid in', pa
 export function DrawerMovements({
   sessionId,
   movements,
+  timeZone = null,
   onRecorded,
 }: {
   sessionId: string;
   movements: DrawerMovement[];
+  /** The shop's time zone, so times read the same on every device (4C review). */
+  timeZone?: string | null;
   onRecorded: () => void;
 }) {
   const [kind, setKind] = useState<DrawerMovementKind>('paid_out');
@@ -62,7 +65,9 @@ export function DrawerMovements({
               <span className="w-20 shrink-0">{KIND_LABELS[movement.kind]}</span>
               <span className="w-20 shrink-0 text-right">{formatMoney(movement.amount)}</span>
               <span className="text-slate-500">{movement.reason ?? '(no reason)'}</span>
-              <span className="ml-auto text-xs text-slate-400">{formatDateTimeShort(movement.created_at)}</span>
+              <span className="ml-auto text-xs text-slate-400">
+                {formatDateTimeShort(movement.created_at, timeZone ?? undefined)}
+              </span>
             </li>
           ))}
         </ul>

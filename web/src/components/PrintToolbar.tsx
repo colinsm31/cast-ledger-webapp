@@ -43,7 +43,8 @@ export function PrintToolbar({
   backTo: string;
   backLabel: string;
   layout: ReceiptLayout;
-  onChoose: (layout: ReceiptLayout) => void;
+  /** Leave out for a page with one layout. */
+  onChoose?: (layout: ReceiptLayout) => void;
   onPrint: () => void;
   canPrint: boolean;
 }) {
@@ -54,7 +55,9 @@ export function PrintToolbar({
         <Link to={backTo} className="text-sm text-blue-600 hover:underline">
           ← {backLabel}
         </Link>
-        <div className="ml-auto flex gap-1 rounded-lg border border-slate-300 bg-white p-1" role="group" aria-label="Layout">
+        <span className="ml-auto" />
+        {onChoose && (
+        <div className="flex gap-1 rounded-lg border border-slate-300 bg-white p-1" role="group" aria-label="Layout">
           {RECEIPT_LAYOUTS.map((option) => (
             <button
               key={option.value}
@@ -68,6 +71,7 @@ export function PrintToolbar({
             </button>
           ))}
         </div>
+        )}
         <button
           onClick={onPrint}
           disabled={!canPrint}

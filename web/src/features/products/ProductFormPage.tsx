@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import type { AttributeDef, Category, JsonValue, Product } from '../../types/domain';
@@ -14,6 +14,7 @@ import { subCentError } from '../../lib/money';
 import { normalizeBarcode } from '../../lib/barcode';
 import { firstNumberProblem, optionalNumber, parseNumberField } from '../../lib/numberInput';
 import { productSaveError } from './productSaveError';
+import { fetchVendors, VendorLimits, type Vendor } from '../../lib/vendors';
 
 const inputClass =
   'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -47,6 +48,10 @@ export function ProductFormPage() {
   const [upc, setUpc] = useState(prefillUpc);
   const [sku, setSku] = useState('');
   const [quickPick, setQuickPick] = useState(false);
+  const [vendorId, setVendorId] = useState('');
+  const [vendorSku, setVendorSku] = useState('');
+  const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [vendorsError, setVendorsError] = useState<string | null>(null);
   const [attrValues, setAttrValues] = useState<Record<string, string>>({});
 
   const [loading, setLoading] = useState(isEdit);
@@ -71,6 +76,19 @@ export function ProductFormPage() {
       setCategories((data ?? []) as Category[]);
     })();
   }, []);
+
+  // Load vendors once, for the default-vendor picker.
+  const loadVendors = useCallback(async () => {
+    setVendorsError(null);
+    try {
+      setVendors(await fetchVendors());
+    } catch (err) {
+      setVendorsError(`Couldn't load vendors: ${errorMessage(err)}`);
+    }
+  }, []);
+  useEffect(() => {
+    void loadVendors();
+  }, [loadVendors]);
 
   // Load attribute defs whenever the chosen category changes. Saving waits
   // until they've loaded for that category: saving before would store no
@@ -132,6 +150,8 @@ export function ProductFormPage() {
       setUpc(p.barcode ?? '');
       setSku(p.sku ?? '');
       setQuickPick(p.quick_pick);
+      setVendorId(p.vendor_id ?? '');
+      setVendorSku(p.vendor_sku ?? '');
       const prefilled: Record<string, string> = {};
       for (const [key, value] of Object.entries(p.attributes ?? {})) {
         prefilled[key] = value == null ? '' : String(value);
@@ -151,6 +171,9 @@ export function ProductFormPage() {
       parseNumberField(reorderPoint, 'Reorder point', 'whole'),
     );
     if (numberProblem) return numberProblem;
+    if (vendorSku.trim().length > VendorLimits.vendorSku) {
+      return `Vendor SKU: keep it to ${VendorLimits.vendorSku} characters.`;
+    }
     const subCent = subCentError({ 'Sell price': sellPrice, Cost: cost });
     if (subCent) return subCent;
     for (const def of attributeDefs) {
@@ -186,6 +209,8 @@ export function ProductFormPage() {
       barcode: normalizeBarcode(upc) || null,
       sku: sku.trim() || null,
       quick_pick: quickPick,
+      vendor_id: vendorId || null,
+      vendor_sku: vendorSku.trim() || null,
     };
 
     if (isEdit && productId) {
@@ -288,6 +313,34 @@ export function ProductFormPage() {
             <input value={sku} onChange={(e) => setSku(e.target.value)} className={inputClass} />
           </label>
         </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <label className="block flex-1 space-y-1">
+            <span className="text-xs font-medium text-slate-500">Vendor</span>
+            <select value={vendorId} onChange={(e) => setVendorId(e.target.value)} className={inputClass}>
+              <option value="">None</option>
+              {vendors
+                .filter((vendor) => vendor.is_active || vendor.id === vendorId)
+                .map((vendor) => (
+                  <option key={vendor.id} value={vendor.id}>
+                    {vendor.name}
+                    {vendor.is_active ? '' : ' (inactive)'}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className="block flex-1 space-y-1">
+            <span className="text-xs font-medium text-slate-500">Vendor SKU</span>
+            <input
+              value={vendorSku}
+              maxLength={VendorLimits.vendorSku}
+              onChange={(e) => setVendorSku(e.target.value)}
+              placeholder="The vendor's code for it"
+              className={inputClass}
+            />
+          </label>
+        </div>
+        {vendorsError && <LoadError message={vendorsError} onRetry={() => void loadVendors()} />}
 
         {tracksUnits && (
           <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">

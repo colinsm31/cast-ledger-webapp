@@ -39,6 +39,11 @@ import { CustomerDetailPage } from './features/customers/CustomerDetailPage';
 import { NewStringJobPage } from './features/customers/NewStringJobPage';
 import { StringJobsPage } from './features/stringjobs/StringJobsPage';
 import { StringJobDetailPage } from './features/stringjobs/StringJobDetailPage';
+import { PurchasingPage } from './features/purchasing/PurchasingPage';
+import { VendorPage } from './features/purchasing/VendorPage';
+import { PurchaseOrderPage } from './features/purchasing/PurchaseOrderPage';
+import { ReceivePurchaseOrderPage } from './features/purchasing/ReceivePurchaseOrderPage';
+import { PurchaseOrderPrintPage } from './features/purchasing/PurchaseOrderPrintPage';
 
 function SetupNeeded() {
   return (
@@ -92,6 +97,7 @@ function Gate() {
       <Route path="/string-jobs/:jobId/tag" element={<JobTagPage />} />
       <Route path="/units/labels" element={<UnitLabelsPage />} />
       <Route path="/end-of-day/:day/report" element={<DayReportPage />} />
+      <Route path="/purchase-orders/:poId/print" element={<PurchaseOrderPrintPage />} />
       <Route element={<AppShell />}>
         <Route index element={<HomePage />} />
         {/* Retail screens — filled in over the next build steps. */}
@@ -110,6 +116,12 @@ function Gate() {
         <Route path="/drawer" element={<DrawerPage />} />
         <Route path="/end-of-day" element={<EndOfDayPage />} />
         <Route path="/reports" element={<RequireAdmin><ReportsPage /></RequireAdmin>} />
+        <Route path="/purchasing" element={<PurchasingPage />} />
+        <Route path="/purchase-orders/new" element={<RequireAdmin><PurchaseOrderPage /></RequireAdmin>} />
+        <Route path="/purchase-orders/:poId" element={<PurchaseOrderPage />} />
+        <Route path="/purchase-orders/:poId/receive" element={<ReceivePurchaseOrderPage />} />
+        <Route path="/vendors/new" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
+        <Route path="/vendors/:vendorId" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
         <Route element={<RequireAdmin><SettingsLayout /></RequireAdmin>}>
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/categories" element={<CategoriesPage />} />

@@ -7,6 +7,7 @@ import { Spinner } from '../../components/Spinner';
 import { formatDateTime } from '../../lib/dates';
 import { countTotal, emptyCount, hasCountStarted, parseCount } from '../../lib/denominations';
 import {
+  earlierDaySessions,
   chooseDeviceDrawer,
   closeDrawer,
   fetchCashSummary,
@@ -29,6 +30,7 @@ import { errorMessage } from '../../lib/errors';
 import { formatMoney } from '../../lib/money';
 import { useLatestRequest } from '../../lib/latestRequest';
 import { useSettings } from '../../lib/settings';
+import { formatBusinessDay, shopToday } from '../../lib/dayReport';
 import { DrawerMovements } from './DrawerMovements';
 
 const buttonClass =
@@ -277,9 +279,20 @@ function CloseDrawerForm({
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-600">Opened {formatDateTime(session.opened_at, timeZone ?? undefined)}.</p>
+      {earlierDaySessions([session], timeZone ? shopToday(timeZone) : null).length > 0 && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          This drawer was opened on an earlier day ({formatBusinessDay(session.business_day)}) and is still open, so it
+          takes no cash today. Count and close it below, then open it again for today.
+        </p>
+      )}
       {summaryError && <LoadError message={summaryError} onRetry={() => void loadSummary()} />}
       {summary && <CashSummaryTable summary={summary} />}
-      <DrawerMovements sessionId={session.id} movements={movements} onRecorded={() => void loadSummary()} />
+      <DrawerMovements
+        sessionId={session.id}
+        movements={movements}
+        timeZone={timeZone}
+        onRecorded={() => void loadSummary()}
+      />
       <DenominationCounter label="Count the drawer" value={count} onChange={setCount} />
       {difference !== null && (
         <p className={difference === 0 ? 'text-sm font-semibold text-green-700' : 'text-sm font-semibold text-amber-700'}>

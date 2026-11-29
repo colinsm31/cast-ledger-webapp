@@ -34,13 +34,13 @@ export function NotificationLog({
   refreshKey = 0,
   emptyText = 'No messages yet.',
 }: {
-  filter: { customerId?: string; stringJobId?: string; saleId?: string };
+  filter: { customerId?: string; stringJobId?: string; saleId?: string; purchaseOrderId?: string };
   title?: string;
   /** Change it to load again, e.g. after something new was queued. */
   refreshKey?: number;
   emptyText?: string;
 }) {
-  const { customerId, stringJobId, saleId } = filter;
+  const { customerId, stringJobId, saleId, purchaseOrderId } = filter;
   const [rows, setRows] = useState<NotificationRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -53,7 +53,7 @@ export function NotificationLog({
 
   useEffect(() => {
     let active = true;
-    fetchNotifications({ customerId, stringJobId, saleId }, limit).then(
+    fetchNotifications({ customerId, stringJobId, saleId, purchaseOrderId }, limit).then(
       (loaded) => {
         if (!active) return;
         setRows(loaded);
@@ -66,7 +66,7 @@ export function NotificationLog({
     return () => {
       active = false;
     };
-  }, [customerId, stringJobId, saleId, refreshKey, loadCount, limit]);
+  }, [customerId, stringJobId, saleId, purchaseOrderId, refreshKey, loadCount, limit]);
 
   async function sendAgain(row: NotificationRow) {
     setBusyId(row.id);

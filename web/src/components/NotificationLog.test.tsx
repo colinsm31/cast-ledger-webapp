@@ -30,6 +30,7 @@ const row = (changes: Partial<NotificationRow>): NotificationRow => ({
   customer_id: 'c1',
   string_job_id: 'j1',
   sale_id: null,
+  purchase_order_id: null,
   to_address: 'sam@example.com',
   subject: 'Ready',
   body: 'Hi',

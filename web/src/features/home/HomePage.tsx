@@ -249,6 +249,7 @@ export function HomePage() {
         <NavCard to="/drawer" label="Cash Drawer" />
         <NavCard to="/end-of-day" label="End of Day" />
         {isAdmin && <NavCard to="/reports" label="Reports" />}
+        <NavCard to="/purchasing" label="Purchasing" />
       </div>
 
       {user?.email && (

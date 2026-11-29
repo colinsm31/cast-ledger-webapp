@@ -7,6 +7,7 @@ import { usePeriodRange, type DateRange } from '../../lib/reportPeriod';
 import { useSettings } from '../../lib/settings';
 import { BestSellersReport, MarginReport, SalesReport } from './SalesReports';
 import { PriceChangesReport } from './PriceChangesReport';
+import { CatalogPriceHistoryReport } from './CatalogPriceHistoryReport';
 import { InventoryValueReport } from './InventoryValueReport';
 import { BalancesReport } from './BalancesReport';
 import { StringingReport } from './StringingReport';
@@ -28,6 +29,7 @@ const REPORTS: ReportTab[] = [
   { key: 'best-sellers', label: 'Best-sellers', Report: BestSellersReport },
   { key: 'margin', label: 'Gross margin', Report: MarginReport },
   { key: 'discounts', label: 'Discounts & price changes', Report: PriceChangesReport },
+  { key: 'catalog-prices', label: 'Price & cost changes', Report: CatalogPriceHistoryReport },
   { key: 'stringing', label: 'Stringing', Report: StringingReport },
   { key: 'demos', label: 'Demo program', Report: DemosReport },
   { key: 'inventory', label: 'Inventory value', Report: InventoryValueReport, usesPeriod: false },
