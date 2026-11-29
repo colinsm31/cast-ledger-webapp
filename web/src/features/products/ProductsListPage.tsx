@@ -9,6 +9,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { displayStored } from './AttributeInput';
 import { useBack } from '../../app/BackContext';
 import { fetchAllRows } from '../../lib/paging';
+import { QuickAmountInput } from '../../components/QuickAmountInput';
 
 const NO_BRAND = '(No brand)';
 
@@ -33,6 +34,9 @@ function productLabel(p: ProductWithCategory, order: string[]): string {
   return [p.brand, p.name, ...values].filter(Boolean).join(' ');
 }
 
+/** Which product column a quick edit saves. */
+type QuickAmountColumn = 'sell_price' | 'cost';
+
 export function ProductsListPage() {
   const [products, setProducts] = useState<ProductWithCategory[] | null>(null);
   const [stockByProduct, setStockByProduct] = useState<Record<string, ProductStock>>({});
@@ -50,6 +54,22 @@ export function ProductsListPage() {
   const brand = searchParams.get('brand') ?? '';
   const [search, setSearch] = useState('');
   const [showInactive, setShowInactive] = useState(false);
+
+  // Save a price or cost typed into a row, then show it in the list. Staff may
+  // change both (the user's choice, 4C review); row-level security turns a
+  // refused update into "no rows", which is reported as such.
+  async function saveAmount(productId: string, column: QuickAmountColumn, value: number | null) {
+    const { data, error: saveError } = await supabase
+      .from('products')
+      .update({ [column]: value })
+      .eq('id', productId)
+      .select('id');
+    if (saveError) throw saveError;
+    if (!data || data.length === 0) throw new Error("That product couldn't be changed from this account.");
+    setProducts((current) =>
+      current ? current.map((product) => (product.id === productId ? { ...product, [column]: value } : product)) : current,
+    );
+  }
 
   useEffect(() => {
     let active = true;
@@ -248,8 +268,8 @@ export function ProductsListPage() {
       {filtered.length > 0 && (
         <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
           {filtered.map((product) => (
-            <li key={product.id}>
-              <Link to={`/products/${product.id}`} className="flex items-center justify-between p-4 hover:bg-slate-50">
+            <li key={product.id} className="flex items-center gap-3 pr-4 hover:bg-slate-50">
+              <Link to={`/products/${product.id}`} className="flex flex-1 items-center justify-between p-4">
                 <div>
                   <p className="font-medium text-slate-900">
                     {productLabel(product, attrOrderByCategory[product.category_id] ?? [])}
@@ -267,17 +287,24 @@ export function ProductsListPage() {
                       low
                     </span>
                   )}
-                  <div>
-                    <p className="text-sm text-slate-600">
-                      {stockByProduct[product.id]?.on_hand ?? 0}{' '}
-                      <span className="text-slate-400">in stock</span>
-                    </p>
-                    {product.sell_price != null && (
-                      <p className="font-medium text-slate-900">${product.sell_price.toFixed(2)}</p>
-                    )}
-                  </div>
+                  <p className="text-sm text-slate-600">
+                    {stockByProduct[product.id]?.on_hand ?? 0}{' '}
+                    <span className="text-slate-400">in stock</span>
+                  </p>
                 </div>
               </Link>
+              <QuickAmountInput
+                label="Price"
+                itemLabel={productLabel(product, attrOrderByCategory[product.category_id] ?? [])}
+                value={product.sell_price}
+                onSave={(value) => saveAmount(product.id, 'sell_price', value)}
+              />
+              <QuickAmountInput
+                label="Cost"
+                itemLabel={productLabel(product, attrOrderByCategory[product.category_id] ?? [])}
+                value={product.cost}
+                onSave={(value) => saveAmount(product.id, 'cost', value)}
+              />
             </li>
           ))}
         </ul>

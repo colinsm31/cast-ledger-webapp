@@ -243,7 +243,7 @@ export interface ReceiveLineDraft {
   qty: string;
   /** Racquets: one entry per frame, null for one with no barcode yet. */
   barcodes: (string | null)[];
-  /** Blank keeps the order's cost; only admins see and change it. */
+  /** Starts at the order's cost; any staff member can change it (0127). */
   unitCost: string;
 }
 
@@ -284,7 +284,7 @@ export function receiveProblem(
 
 /**
  * p_lines for receive_purchase_order: only lines with something in. The cost
- * is sent only when an admin changed it, so staff never send one.
+ * is sent only when it was changed from the order's.
  */
 export function receivePayload(order: Pick<PurchaseOrder, 'po_lines'>, drafts: Record<string, ReceiveLineDraft>) {
   return order.po_lines.flatMap((line) => {

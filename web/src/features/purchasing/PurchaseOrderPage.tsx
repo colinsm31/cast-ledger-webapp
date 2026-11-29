@@ -242,7 +242,7 @@ export function PurchaseOrderPage() {
                 <th className="py-2 pr-2 font-medium">Product</th>
                 <th className="py-2 pr-2 font-medium">Vendor SKU</th>
                 <th className="w-20 py-2 pr-2 text-right font-medium">Qty</th>
-                {isAdmin && <th className="w-24 py-2 pr-2 text-right font-medium">Unit cost</th>}
+                <th className="w-24 py-2 pr-2 text-right font-medium">Unit cost</th>
                 {order && order.status !== 'draft' && <th className="py-2 pr-2 text-right font-medium">Received</th>}
                 {order && order.status !== 'draft' && <th className="py-2 pr-2 text-right font-medium">Open</th>}
                 {editable && <th className="w-8" />}
@@ -280,23 +280,21 @@ export function PurchaseOrderPage() {
                         line.qty
                       )}
                     </td>
-                    {isAdmin && (
-                      <td className="py-2 pr-2 text-right">
-                        {editable ? (
-                          <input
-                            aria-label={`Unit cost of ${line.label}`}
-                            value={line.unitCost}
-                            inputMode="decimal"
-                            onChange={(e) => updateLine(index, { unitCost: e.target.value })}
-                            className={`${inputClass} text-right`}
-                          />
-                        ) : line.unitCost ? (
-                          `$${line.unitCost}`
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                    )}
+                    <td className="py-2 pr-2 text-right">
+                      {editable ? (
+                        <input
+                          aria-label={`Unit cost of ${line.label}`}
+                          value={line.unitCost}
+                          inputMode="decimal"
+                          onChange={(e) => updateLine(index, { unitCost: e.target.value })}
+                          className={`${inputClass} text-right`}
+                        />
+                      ) : line.unitCost ? (
+                        `$${line.unitCost}`
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                     {order && order.status !== 'draft' && (
                       <td className="py-2 pr-2 text-right">{saved ? Number(saved.qty_received) : 0}</td>
                     )}
@@ -329,12 +327,10 @@ export function PurchaseOrderPage() {
             </tbody>
           </table>
         </div>
-        {isAdmin && (
-          <p className="text-right text-sm text-slate-700">
-            Total at unit cost:{' '}
-            <span className="font-semibold">{editable ? draftTotal(lines) : formatMoney(poTotal(order?.po_lines ?? []))}</span>
-          </p>
-        )}
+        <p className="text-right text-sm text-slate-700">
+          Total at unit cost:{' '}
+          <span className="font-semibold">{editable ? draftTotal(lines) : formatMoney(poTotal(order?.po_lines ?? []))}</span>
+        </p>
 
         {editable && vendorId && <PoProductSearch vendorId={vendorId} onPick={addProduct} />}
         {editable && !vendorId && <p className="text-sm text-slate-500">Choose a vendor, then add products.</p>}
@@ -429,7 +425,7 @@ export function PurchaseOrderPage() {
           }}
         />
       )}
-      {order && receipts.length > 0 && <PoReceiptsList order={order} receipts={receipts} showCosts={isAdmin} />}
+      {order && receipts.length > 0 && <PoReceiptsList order={order} receipts={receipts} showCosts />}
       {isAdmin && order && (
         <NotificationLog
           filter={{ purchaseOrderId: order.id }}

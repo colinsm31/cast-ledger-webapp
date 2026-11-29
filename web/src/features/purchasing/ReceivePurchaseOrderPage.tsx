@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useBack } from '../../app/BackContext';
-import { useAuth } from '../../auth/AuthContext';
 import { useDialog } from '../../components/Dialog';
 import { LoadError } from '../../components/LoadError';
 import { Spinner } from '../../components/Spinner';
@@ -25,11 +24,10 @@ const inputClass =
 const NOTE_MAX = 500;
 
 // Checking in a delivery against its order (any staff member): how many of each
-// line arrived, one scan per racquet frame. Admins can also change a cost.
+// line arrived, one scan per racquet frame, and the cost if it changed (0127).
 export function ReceivePurchaseOrderPage() {
   const { poId = '' } = useParams<{ poId: string }>();
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
   const { confirm } = useDialog();
   const orderPath = `/purchase-orders/${poId}`;
   useBack(orderPath);
@@ -155,18 +153,16 @@ export function ReceivePurchaseOrderPage() {
                     />
                   </label>
                 )}
-                {isAdmin && (
-                  <label className="block w-28 space-y-1">
-                    <span className="text-xs font-medium text-slate-500">Unit cost</span>
-                    <input
-                      aria-label={`Unit cost of ${label}`}
-                      value={draft.unitCost}
-                      inputMode="decimal"
-                      onChange={(e) => updateDraft(line.id, { unitCost: e.target.value })}
-                      className={`${inputClass} text-right`}
-                    />
-                  </label>
-                )}
+                <label className="block w-28 space-y-1">
+                  <span className="text-xs font-medium text-slate-500">Unit cost</span>
+                  <input
+                    aria-label={`Unit cost of ${label}`}
+                    value={draft.unitCost}
+                    inputMode="decimal"
+                    onChange={(e) => updateDraft(line.id, { unitCost: e.target.value })}
+                    className={`${inputClass} text-right`}
+                  />
+                </label>
               </div>
               {line.products?.is_serialized && (
                 <div className="space-y-1">
@@ -191,9 +187,6 @@ export function ReceivePurchaseOrderPage() {
         <input value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} className={inputClass} />
       </label>
 
-      {!isAdmin && (
-        <p className="text-xs text-slate-500">Each item is received at the order&apos;s cost. Ask an admin if the price changed.</p>
-      )}
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       <div className="flex gap-2">

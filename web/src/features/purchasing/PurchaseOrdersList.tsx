@@ -80,7 +80,7 @@ export function PurchaseOrdersList() {
                 </span>
                 <span className="text-sm text-slate-500">
                   {order.po_lines.length} line{order.po_lines.length === 1 ? '' : 's'}
-                  {isAdmin && ` · ${formatMoney(poTotal(order.po_lines))}`}
+                  {` · ${formatMoney(poTotal(order.po_lines))}`}
                   {' · '}
                   {formatDate(order.sent_at ?? order.created_at)}
                 </span>
