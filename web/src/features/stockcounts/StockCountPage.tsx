@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthContext';
 import { useBack } from '../../app/BackContext';
 import { LoadError } from '../../components/LoadError';
 import { Spinner } from '../../components/Spinner';
@@ -18,12 +19,14 @@ import {
   setCountedQty,
   setFrameSeen,
   STOCK_COUNTS_PATH,
+  seenFrameOutcome,
   type CountScanResult,
   type StockCountDetail,
   type StockCountLine,
 } from '../../lib/stockCounts';
 import { CountFramesRow, CountQtyRow } from './CountLineRows';
 import { CountScanBox } from './CountScanBox';
+import { PostedCountSummary } from './PostedCountSummary';
 import { StockCountStatusBadge } from './StockCountStatusBadge';
 
 type LineFilter = 'all' | 'uncounted' | 'counted';
@@ -32,6 +35,7 @@ type LineFilter = 'all' | 'uncounted' | 'counted';
 // What the system expected isn't shown while counting (a blind count).
 export function StockCountPage() {
   useBack(STOCK_COUNTS_PATH);
+  const { isAdmin } = useAuth();
   const { countId = '' } = useParams();
   const [detail, setDetail] = useState<StockCountDetail | null>(null);
   const [categoryNames, setCategoryNames] = useState<Record<string, string>>({});
@@ -85,7 +89,9 @@ export function StockCountPage() {
         return {
           ...latest,
           frames: latest.frames.map((frame) =>
-            frame.product_unit_id === result.unit_id ? { ...frame, seen: true } : frame,
+            frame.product_unit_id === result.unit_id
+              ? { ...frame, seen: true, outcome: seenFrameOutcome(frame.status) }
+              : frame,
           ),
         };
       });
@@ -115,16 +121,10 @@ export function StockCountPage() {
   const saveSeen = useCallback(
     async (unitId: string, seen: boolean) => {
       await setFrameSeen(countId, unitId, seen);
-      setDetail((current) =>
-        current
-          ? {
-              ...current,
-              frames: current.frames.map((frame) => (frame.product_unit_id === unitId ? { ...frame, seen } : frame)),
-            }
-          : current,
-      );
+      // Unticking changes what posting will do (missing, or received since the count began).
+      await load();
     },
-    [countId],
+    [countId, load],
   );
 
   const groups = useMemo(() => {
@@ -176,7 +176,21 @@ export function StockCountPage() {
         </p>
       )}
 
+      {count.status === 'posted' && <PostedCountSummary countId={count.id} lines={lines} />}
+
       {isOpen && <CountScanBox countId={count.id} onCounted={applyScan} />}
+
+      {isOpen &&
+        (isAdmin ? (
+          <Link
+            to={`/stock-counts/${count.id}/review`}
+            className="inline-block rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
+          >
+            Done counting: review and post
+          </Link>
+        ) : (
+          <p className="text-sm text-slate-600">When the counting is done, an admin reviews the differences and posts the count.</p>
+        ))}
 
       <p className="text-sm text-slate-600">
         {progress.productsCounted} of {progress.products} product{progress.products === 1 ? '' : 's'} counted

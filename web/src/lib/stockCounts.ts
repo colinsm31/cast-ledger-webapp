@@ -9,6 +9,9 @@ import { supabase } from './supabase';
 import { fetchAllPages } from './paging';
 import type { StaffRef } from './staff';
 
+// Reviewed and posted by an admin (0132): post_stock_count, cancel_stock_count;
+// stock_count_review gives each line's counted and expected number.
+
 // MARK: - Types
 
 export type StockCountStatus = 'open' | 'posted' | 'cancelled';
@@ -51,6 +54,9 @@ export interface StockCountLine {
   products: CountedProduct | null;
 }
 
+/** What posting does with a frame (0132). */
+export type FrameOutcome = 'found' | 'back_in_stock' | 'check' | 'missing' | 'new';
+
 /** A frame the count is looking for (stock_count_frames). */
 export interface StockCountFrame {
   product_unit_id: string;
@@ -58,6 +64,49 @@ export interface StockCountFrame {
   barcode: string | null;
   status: string;
   seen: boolean;
+  outcome: FrameOutcome;
+}
+
+/** One line of stock_count_review. Expected is null until the line is counted. */
+export interface CountReviewRow {
+  line_id: string;
+  product_id: string;
+  is_serialized: boolean;
+  in_area: boolean;
+  counted_qty: number | null;
+  counted_at: string | null;
+  expected_qty: number | null;
+  variance: number | null;
+  unit_cost: number | null;
+  variance_value: number | null;
+  reason: string | null;
+}
+
+/** What post_stock_count changed. */
+export interface PostCountResult {
+  adjusted: number;
+  units_up: number;
+  units_down: number;
+  frames_retired: number;
+  frames_back: number;
+}
+
+/** A frame whose status a posted count changed. */
+export interface CountFrameChange {
+  id: string;
+  from_status: string | null;
+  to_status: string;
+  reason: string | null;
+  product_units: { barcode: string | null; product_id: string } | null;
+}
+
+/** The latest posted count of a product, for its page. */
+export interface LastCount {
+  id: string;
+  number: number;
+  posted_at: string;
+  counted_qty: number | null;
+  expected_qty: number | null;
 }
 
 export interface StockCountDetail {
@@ -225,7 +274,7 @@ export async function fetchStockCount(id: string): Promise<StockCountDetail> {
     fetchAllPages<StockCountFrame>((from, to) =>
       supabase
         .from('stock_count_frames')
-        .select('product_unit_id, product_id, barcode, status, seen')
+        .select('product_unit_id, product_id, barcode, status, seen, outcome')
         .eq('stock_count_id', id)
         .order('product_unit_id')
         .range(from, to),
@@ -235,6 +284,107 @@ export async function fetchStockCount(id: string): Promise<StockCountDetail> {
   if (!countRes.data) throw new Error('Stock count not found');
   return { count: countRes.data as unknown as StockCount, lines, frames };
 }
+
+/** Each line's counted and expected number, worked out now (or as posted). */
+export async function fetchCountReview(countId: string): Promise<CountReviewRow[]> {
+  return fetchAllPages<CountReviewRow>((from, to) =>
+    supabase.rpc('stock_count_review', { p_count_id: countId }).order('line_id').range(from, to),
+  );
+}
+
+/** The frames a posted count retired or put back in stock. */
+export async function fetchCountFrameChanges(countId: string): Promise<CountFrameChange[]> {
+  const { data, error } = await supabase
+    .from('unit_status_changes')
+    .select('id, from_status, to_status, reason, product_units(barcode, product_id)')
+    .eq('stock_count_id', countId)
+    .order('changed_at');
+  if (error) throw error;
+  return (data ?? []) as unknown as CountFrameChange[];
+}
+
+/** The most recent posted count that included a product, or null. */
+export async function fetchLastCount(productId: string): Promise<LastCount | null> {
+  const { data, error } = await supabase
+    .from('stock_counts')
+    .select('id, number, posted_at, stock_count_lines!inner(product_id, counted_qty, expected_qty)')
+    .eq('status', 'posted')
+    .eq('stock_count_lines.product_id', productId)
+    .not('stock_count_lines.counted_qty', 'is', null)
+    .order('posted_at', { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  const row = (data ?? [])[0] as
+    | { id: string; number: number; posted_at: string; stock_count_lines: { counted_qty: number | null; expected_qty: number | null }[] }
+    | undefined;
+  if (!row) return null;
+  const line = row.stock_count_lines[0];
+  return {
+    id: row.id,
+    number: row.number,
+    posted_at: row.posted_at,
+    counted_qty: line?.counted_qty ?? null,
+    expected_qty: line?.expected_qty ?? null,
+  };
+}
+
+// MARK: - Review
+
+export interface ReviewTotals {
+  /** Lines whose count differs from what was expected. */
+  differences: number;
+  unitsOver: number;
+  unitsShort: number;
+  /** The differences' value at cost (no cost counts as $0). */
+  value: number;
+}
+
+/** A difference as shown: "+2", "-0.5", "0". */
+export function formatDifference(value: number | null): string {
+  if (value == null) return '—';
+  const n = Number(value);
+  return n > 0 ? `+${n}` : String(n);
+}
+
+/** The counted lines that differ, added up (whole cents for the value). */
+export function reviewTotals(rows: CountReviewRow[]): ReviewTotals {
+  let differences = 0;
+  let unitsOver = 0;
+  let unitsShort = 0;
+  let cents = 0;
+  for (const row of rows) {
+    const variance = Number(row.variance ?? 0);
+    if (row.variance == null || variance === 0) continue;
+    differences += 1;
+    if (variance > 0) unitsOver += variance;
+    else unitsShort += variance;
+    cents += Math.round(Number(row.variance_value ?? 0) * 100);
+  }
+  return { differences, unitsOver, unitsShort, value: cents / 100 };
+}
+
+/** What posting did, in a sentence. */
+export function postResultMessage(label: string, result: PostCountResult): string {
+  const parts = [`${result.adjusted} product${result.adjusted === 1 ? '' : 's'} adjusted`];
+  if (result.frames_retired > 0) parts.push(`${result.frames_retired} missing frame${result.frames_retired === 1 ? '' : 's'} retired`);
+  if (result.frames_back > 0) parts.push(`${result.frames_back} frame${result.frames_back === 1 ? '' : 's'} back in stock`);
+  return `${label} posted: ${parts.join(', ')}.`;
+}
+
+/** What a frame's outcome becomes once it's seen, from its status. */
+export function seenFrameOutcome(status: string): FrameOutcome {
+  if (status === 'in_stock') return 'found';
+  if (status === 'retired') return 'back_in_stock';
+  return 'check';
+}
+
+export const FRAME_OUTCOME_LABEL: Record<FrameOutcome, string> = {
+  found: 'Found',
+  back_in_stock: 'Was retired; goes back in stock',
+  check: 'Seen, but not marked in stock; check it',
+  missing: 'Not found; will be retired',
+  new: 'Received after the count began; left as it is',
+};
 
 // MARK: - Changes
 
@@ -269,5 +419,27 @@ export async function setFrameSeen(countId: string, unitId: string, seen: boolea
     p_unit_id: unitId,
     p_seen: seen,
   });
+  if (error) throw error;
+}
+
+/** Post the count: uncounted products in zeroProductIds count as 0; reasons are optional, by product id. */
+export async function postStockCount(
+  countId: string,
+  zeroProductIds: string[],
+  reasons: Record<string, string>,
+): Promise<PostCountResult> {
+  const typed: Record<string, string> = {};
+  for (const [productId, reason] of Object.entries(reasons)) if (reason.trim()) typed[productId] = reason.trim();
+  const { data, error } = await supabase.rpc('post_stock_count', {
+    p_count_id: countId,
+    p_zero_product_ids: zeroProductIds,
+    p_reasons: typed,
+  });
+  if (error) throw error;
+  return data as PostCountResult;
+}
+
+export async function cancelStockCount(countId: string): Promise<void> {
+  const { error } = await supabase.rpc('cancel_stock_count', { p_count_id: countId });
   if (error) throw error;
 }

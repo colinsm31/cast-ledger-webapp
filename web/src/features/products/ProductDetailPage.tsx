@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import type { ProductAvailable, ProductStock, ProductWithCategory } from '../../types/domain';
 import { PriceHistory } from './PriceHistory';
+import { LastCounted } from './LastCounted';
 import { errorMessage } from '../../lib/errors';
 import { Spinner } from '../../components/Spinner';
 import { LoadError } from '../../components/LoadError';
@@ -166,6 +167,7 @@ export function ProductDetailPage() {
               <span className="font-medium text-slate-700">{Number(availability.available)}</span> available
             </p>
           )}
+          <LastCounted productId={product.id} />
           <StockActions
             productId={product.id}
             onDone={async () => {

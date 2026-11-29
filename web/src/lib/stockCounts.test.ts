@@ -5,8 +5,13 @@ import {
   countProgress,
   framesForProduct,
   groupCountLines,
+  formatDifference,
   lineMatchesSearch,
+  postResultMessage,
+  reviewTotals,
   scanResultMessage,
+  seenFrameOutcome,
+  type CountReviewRow,
   type StockCountFrame,
   type StockCountLine,
 } from './stockCounts';
@@ -24,7 +29,7 @@ function line(id: string, brand: string | null, name: string, category: string, 
 }
 
 function frame(id: string, productId: string, barcode: string | null, seen: boolean): StockCountFrame {
-  return { product_unit_id: id, product_id: productId, barcode, status: 'in_stock', seen };
+  return { product_unit_id: id, product_id: productId, barcode, status: 'in_stock', seen, outcome: seen ? 'found' : 'missing' };
 }
 
 describe('countLabel and countAreaLabel', () => {
@@ -95,5 +100,54 @@ describe('lineMatchesSearch', () => {
     expect(lineMatchesSearch(item, 'OVERGRIP')).toBe(true);
     expect(lineMatchesSearch(item, 'grips')).toBe(true);
     expect(lineMatchesSearch(item, 'head')).toBe(false);
+  });
+});
+
+function reviewRow(variance: number | null, value: number | null): CountReviewRow {
+  return {
+    line_id: String(Math.random()),
+    product_id: 'p',
+    is_serialized: false,
+    in_area: true,
+    counted_qty: variance == null ? null : 5 + variance,
+    counted_at: variance == null ? null : 'now',
+    expected_qty: variance == null ? null : 5,
+    variance,
+    unit_cost: 4,
+    variance_value: value,
+    reason: null,
+  };
+}
+
+describe('review helpers', () => {
+  it('adds up the differences in whole cents, leaving out matches and uncounted lines', () => {
+    expect(reviewTotals([reviewRow(-1, -4.1), reviewRow(2, 0.2), reviewRow(0, 0), reviewRow(null, null), reviewRow(-0.5, -0.1)])).toEqual({
+      differences: 3,
+      unitsOver: 2,
+      unitsShort: -1.5,
+      value: -4,
+    });
+  });
+
+  it('shows a difference with its sign', () => {
+    expect(formatDifference(2)).toBe('+2');
+    expect(formatDifference(-0.5)).toBe('-0.5');
+    expect(formatDifference(0)).toBe('0');
+    expect(formatDifference(null)).toBe('—');
+  });
+
+  it('says what posting did', () => {
+    expect(postResultMessage('SC-1001', { adjusted: 1, units_up: 0, units_down: -1, frames_retired: 0, frames_back: 0 })).toBe(
+      'SC-1001 posted: 1 product adjusted.',
+    );
+    expect(postResultMessage('SC-1002', { adjusted: 3, units_up: 1, units_down: -2, frames_retired: 2, frames_back: 1 })).toBe(
+      'SC-1002 posted: 3 products adjusted, 2 missing frames retired, 1 frame back in stock.',
+    );
+  });
+
+  it('works out what a frame becomes once seen', () => {
+    expect(seenFrameOutcome('in_stock')).toBe('found');
+    expect(seenFrameOutcome('retired')).toBe('back_in_stock');
+    expect(seenFrameOutcome('sold')).toBe('check');
   });
 });
