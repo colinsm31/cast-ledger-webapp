@@ -24,9 +24,11 @@ export function StartStockCountPage() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
+    setLoadError(null);
     void (async () => {
       try {
         const [loadedCategories, loadedProducts] = await Promise.all([
@@ -43,11 +45,11 @@ export function StartStockCountPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
 
   const brands = useMemo(() => brandsInCategories(products, chosenCategories), [products, chosenCategories]);
 
-  if (loadError) return <LoadError message={loadError} onRetry={() => window.location.reload()} />;
+  if (loadError) return <LoadError message={loadError} onRetry={() => setAttempt((value) => value + 1)} />;
   if (!categories) return <Spinner label="Loading categories…" />;
 
   function toggle(list: string[], value: string): string[] {

@@ -10,7 +10,9 @@ import { fetchAllPages } from './paging';
 import type { StaffRef } from './staff';
 
 // Reviewed and posted by an admin (0132): post_stock_count, cancel_stock_count;
-// stock_count_review gives each line's counted and expected number.
+// stock_count_review gives each line's counted and expected number. The count
+// is blind (0133): while it's open, only admins see what it expects, and staff
+// see only the frames they've seen (and frames without a barcode).
 
 // MARK: - Types
 
@@ -54,8 +56,8 @@ export interface StockCountLine {
   products: CountedProduct | null;
 }
 
-/** What posting does with a frame (0132). */
-export type FrameOutcome = 'found' | 'back_in_stock' | 'check' | 'missing' | 'new';
+/** What posting does with a frame (0132, 0133). */
+export type FrameOutcome = 'found' | 'back_in_stock' | 'check' | 'missing' | 'new' | 'held' | 'uncounted';
 
 /** A frame the count is looking for (stock_count_frames). */
 export interface StockCountFrame {
@@ -67,7 +69,10 @@ export interface StockCountFrame {
   outcome: FrameOutcome;
 }
 
-/** One line of stock_count_review. Expected is null until the line is counted. */
+/**
+ * One line of stock_count_review. For an uncounted line, counted and the
+ * difference are null and expected is what it shows now (0133).
+ */
 export interface CountReviewRow {
   line_id: string;
   product_id: string;
@@ -80,6 +85,8 @@ export interface CountReviewRow {
   unit_cost: number | null;
   variance_value: number | null;
   reason: string | null;
+  /** It was sold or received between its first and last scan, so its expected number may be off (0133). */
+  moved_during_count: boolean;
 }
 
 /** What post_stock_count changed. */
@@ -213,7 +220,11 @@ export interface CountProgress {
   frames: number;
 }
 
-/** How far along a count is: counted products (not racquets) and frames seen. */
+/**
+ * How far along a count is: counted products (not racquets) and frames seen.
+ * frames is every frame listed, which for staff on an open count is only the
+ * ones they've seen (and frames without a barcode).
+ */
 export function countProgress(lines: StockCountLine[], frames: StockCountFrame[]): CountProgress {
   const products = lines.filter((line) => !line.products?.is_serialized);
   return {
@@ -248,15 +259,16 @@ const COUNT_COLUMNS =
   'id, number, status, category_ids, brands, note, started_at, posted_at, cancelled_at, ' +
   'started_by:profiles!stock_counts_started_by_fkey(email)';
 
-/** The most recent counts, newest first. */
+/** Every count, newest first. */
 export async function fetchStockCounts(): Promise<StockCount[]> {
-  const { data, error } = await supabase
-    .from('stock_counts')
-    .select(COUNT_COLUMNS)
-    .order('started_at', { ascending: false })
-    .limit(200);
-  if (error) throw error;
-  return (data ?? []) as unknown as StockCount[];
+  return fetchAllPages<StockCount>((from, to) =>
+    supabase
+      .from('stock_counts')
+      .select(COUNT_COLUMNS)
+      .order('started_at', { ascending: false })
+      .order('id')
+      .range(from, to),
+  );
 }
 
 /** A count with all its lines and the frames it's looking for. */
@@ -294,13 +306,15 @@ export async function fetchCountReview(countId: string): Promise<CountReviewRow[
 
 /** The frames a posted count retired or put back in stock. */
 export async function fetchCountFrameChanges(countId: string): Promise<CountFrameChange[]> {
-  const { data, error } = await supabase
-    .from('unit_status_changes')
-    .select('id, from_status, to_status, reason, product_units(barcode, product_id)')
-    .eq('stock_count_id', countId)
-    .order('changed_at');
-  if (error) throw error;
-  return (data ?? []) as unknown as CountFrameChange[];
+  return fetchAllPages<CountFrameChange>((from, to) =>
+    supabase
+      .from('unit_status_changes')
+      .select('id, from_status, to_status, reason, product_units(barcode, product_id)')
+      .eq('stock_count_id', countId)
+      .order('changed_at')
+      .order('id')
+      .range(from, to),
+  );
 }
 
 /** The most recent posted count that included a product, or null. */
@@ -363,6 +377,35 @@ export function reviewTotals(rows: CountReviewRow[]): ReviewTotals {
   return { differences, unitsOver, unitsShort, value: cents / 100 };
 }
 
+export interface ZeroedTotals {
+  /** Uncounted products ticked to count as 0. */
+  products: number;
+  /** The units taken off (negative). */
+  units: number;
+  /** Their value at cost (negative; no cost counts as $0). */
+  value: number;
+}
+
+/** What counting the ticked uncounted products as 0 takes off: everything each shows now. */
+export function zeroedTotals(rows: CountReviewRow[], zeroProductIds: ReadonlySet<string>): ZeroedTotals {
+  let products = 0;
+  let units = 0;
+  let cents = 0;
+  for (const row of rows) {
+    if (!zeroProductIds.has(row.product_id) || row.counted_qty != null) continue;
+    products += 1;
+    const shows = Number(row.expected_qty ?? 0);
+    units -= shows;
+    cents -= Math.round(shows * Number(row.unit_cost ?? 0) * 100);
+  }
+  return { products, units, value: cents / 100 };
+}
+
+/** Whether an error says the count was posted or cancelled meanwhile (0133). */
+export function isClosedCountError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '55000';
+}
+
 /** What posting did, in a sentence. */
 export function postResultMessage(label: string, result: PostCountResult): string {
   const parts = [`${result.adjusted} product${result.adjusted === 1 ? '' : 's'} adjusted`];
@@ -371,11 +414,13 @@ export function postResultMessage(label: string, result: PostCountResult): strin
   return `${label} posted: ${parts.join(', ')}.`;
 }
 
-/** What a frame's outcome becomes once it's seen, from its status. */
+/**
+ * What a frame's outcome becomes once it's seen, from its status. A retired
+ * frame goes back in stock only when a stock count retired it, which the
+ * server works out; until the screen reloads it shows as one to check.
+ */
 export function seenFrameOutcome(status: string): FrameOutcome {
-  if (status === 'in_stock') return 'found';
-  if (status === 'retired') return 'back_in_stock';
-  return 'check';
+  return status === 'in_stock' ? 'found' : 'check';
 }
 
 export const FRAME_OUTCOME_LABEL: Record<FrameOutcome, string> = {
@@ -383,7 +428,9 @@ export const FRAME_OUTCOME_LABEL: Record<FrameOutcome, string> = {
   back_in_stock: 'Was retired; goes back in stock',
   check: 'Seen, but not marked in stock; check it',
   missing: 'Not found; will be retired',
-  new: 'Received after the count began; left as it is',
+  new: 'In stock since the count began (received, refunded or returned); left as it is',
+  held: 'On a held ticket; left as it is',
+  uncounted: 'Racquet not counted; left as it is',
 };
 
 // MARK: - Changes
@@ -422,7 +469,10 @@ export async function setFrameSeen(countId: string, unitId: string, seen: boolea
   if (error) throw error;
 }
 
-/** Post the count: uncounted products in zeroProductIds count as 0; reasons are optional, by product id. */
+/**
+ * Post the count: uncounted products in zeroProductIds count as 0; reasons are
+ * optional, by product id (blank ones aren't sent).
+ */
 export async function postStockCount(
   countId: string,
   zeroProductIds: string[],

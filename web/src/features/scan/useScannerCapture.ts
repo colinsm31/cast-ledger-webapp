@@ -9,9 +9,12 @@ import { createScanBuffer } from '../../lib/scanBuffer';
  * rapid keystrokes that land outside form fields and hand the completed code
  * to `onScan` (see `createScanBuffer` for what counts as a scan).
  *
- * Keystrokes inside any input/textarea/select (or an editable element) are
- * ignored so normal typing is unaffected; a focused scan box handles its own
- * Enter. Pass `ignoreRef` for the screen's dedicated scan input when it has one.
+ * Keystrokes inside a text box, textarea or select (or an editable element)
+ * are ignored so normal typing is unaffected; a focused scan box handles its
+ * own Enter, and a text box can catch a scan typed into it with
+ * `useFieldScanCatcher`. A focused checkbox, radio or button doesn't take
+ * typing, so a scan there is captured. Pass `ignoreRef` for the screen's
+ * dedicated scan input when it has one.
  * Nothing is captured while a dialog is open, so a scan can't act on the page
  * behind it (#39).
  */
@@ -56,10 +59,14 @@ export function useScannerCapture(
 
 // MARK: - Private Helpers
 
+/** Input types that don't take typed characters. */
+const NON_TYPING_INPUT_TYPES = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']);
+
 function isTypingTarget(target: HTMLElement | null): boolean {
   if (!target) return false;
   const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+  if (tag === 'INPUT') return !NON_TYPING_INPUT_TYPES.has((target as HTMLInputElement).type);
+  return tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
 function isDialogOpen(): boolean {

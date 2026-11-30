@@ -39,6 +39,15 @@ describe('useScannerCapture', () => {
     expect(onScan).not.toHaveBeenCalled();
   });
 
+  it('catches a scan while a checkbox has focus, since a checkbox takes no typing', () => {
+    const onScan = vi.fn();
+    renderHook(() => useScannerCapture(onScan));
+    const checkbox = document.body.appendChild(document.createElement('input'));
+    checkbox.type = 'checkbox';
+    scan(checkbox, '012345678905');
+    expect(onScan).toHaveBeenCalledWith('012345678905');
+  });
+
   it('ignores a scan while a dialog is open', () => {
     const onScan = vi.fn();
     renderHook(() => useScannerCapture(onScan));

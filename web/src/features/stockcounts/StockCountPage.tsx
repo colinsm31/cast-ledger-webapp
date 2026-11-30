@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { useBack } from '../../app/BackContext';
 import { LoadError } from '../../components/LoadError';
@@ -7,6 +7,8 @@ import { Spinner } from '../../components/Spinner';
 import { fetchCategoryNames } from '../../lib/categoryNames';
 import { formatDateTime } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
+import { useLatestRequest } from '../../lib/latestRequest';
+import { useFieldScanCatcher } from '../scan/useFieldScanCatcher';
 import { staffLabel } from '../../lib/staff';
 import {
   countAreaLabel,
@@ -15,6 +17,7 @@ import {
   fetchStockCount,
   framesForProduct,
   groupCountLines,
+  isClosedCountError,
   lineMatchesSearch,
   setCountedQty,
   setFrameSeen,
@@ -25,34 +28,51 @@ import {
   type StockCountLine,
 } from '../../lib/stockCounts';
 import { CountFramesRow, CountQtyRow } from './CountLineRows';
-import { CountScanBox } from './CountScanBox';
+import { CountScanBox, type CountScanHandle } from './CountScanBox';
 import { PostedCountSummary } from './PostedCountSummary';
 import { StockCountStatusBadge } from './StockCountStatusBadge';
 
 type LineFilter = 'all' | 'uncounted' | 'counted';
 
 // One stock count. While it's open: scan into it, type numbers, tick frames.
-// What the system expected isn't shown while counting (a blind count).
+// What the system expected isn't shown while counting (a blind count; the
+// server gives staff only the frames they've seen).
 export function StockCountPage() {
   useBack(STOCK_COUNTS_PATH);
   const { isAdmin } = useAuth();
+  const navigate = useNavigate();
   const { countId = '' } = useParams();
   const [detail, setDetail] = useState<StockCountDetail | null>(null);
   const [categoryNames, setCategoryNames] = useState<Record<string, string>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<LineFilter>('all');
   const [search, setSearch] = useState('');
+  const scanBoxRef = useRef<CountScanHandle>(null);
+  // Bumped by every change made on this screen (a scan, a typed number, a
+  // tick), so a load that started before one doesn't put the old figures back.
+  const changeRef = useRef(0);
+  // Typed numbers still being saved, which "Done counting" waits for.
+  const savesRef = useRef(new Set<Promise<unknown>>());
+  const startRequest = useLatestRequest();
 
   const load = useCallback(async () => {
+    const isLatest = startRequest();
     setLoadError(null);
     try {
-      const [loaded, names] = await Promise.all([fetchStockCount(countId), fetchCategoryNames()]);
-      setDetail(loaded);
-      setCategoryNames(names);
+      for (;;) {
+        const changesBefore = changeRef.current;
+        const [loaded, names] = await Promise.all([fetchStockCount(countId), fetchCategoryNames()]);
+        if (!isLatest()) return;
+        // Something changed here while loading: load again, so it's included.
+        if (changeRef.current !== changesBefore) continue;
+        setDetail(loaded);
+        setCategoryNames(names);
+        return;
+      }
     } catch (err) {
-      setLoadError(errorMessage(err));
+      if (isLatest()) setLoadError(errorMessage(err));
     }
-  }, [countId]);
+  }, [countId, startRequest]);
 
   useEffect(() => {
     void load();
@@ -64,6 +84,7 @@ export function StockCountPage() {
   detailRef.current = detail;
   const applyScan = useCallback(
     (result: CountScanResult) => {
+      changeRef.current += 1;
       const current = detailRef.current;
       if (!current) return;
       const known =
@@ -99,9 +120,33 @@ export function StockCountPage() {
     [load],
   );
 
+  // A change the server refused because the count was posted or cancelled
+  // meanwhile reloads the screen, which then shows it closed.
+  const reloadIfClosed = useCallback(
+    (err: unknown) => {
+      if (isClosedCountError(err)) void load();
+    },
+    [load],
+  );
+
   const saveQty = useCallback(
     async (productId: string, qty: number | null) => {
-      await setCountedQty(countId, productId, qty);
+      changeRef.current += 1;
+      const save = (async () => {
+        // Scans already queued go first, so a typed number isn't added to by one sent before it.
+        await scanBoxRef.current?.whenIdle();
+        await setCountedQty(countId, productId, qty);
+      })();
+      savesRef.current.add(save);
+      try {
+        await save;
+      } catch (err) {
+        reloadIfClosed(err);
+        throw err;
+      } finally {
+        savesRef.current.delete(save);
+      }
+      changeRef.current += 1;
       setDetail((current) =>
         current
           ? {
@@ -115,17 +160,32 @@ export function StockCountPage() {
           : current,
       );
     },
-    [countId],
+    [countId, reloadIfClosed],
   );
 
   const saveSeen = useCallback(
     async (unitId: string, seen: boolean) => {
-      await setFrameSeen(countId, unitId, seen);
+      changeRef.current += 1;
+      try {
+        await setFrameSeen(countId, unitId, seen);
+      } catch (err) {
+        reloadIfClosed(err);
+        throw err;
+      }
       // Unticking changes what posting will do (missing, or received since the count began).
       await load();
     },
-    [countId, load],
+    [countId, load, reloadIfClosed],
   );
+
+  const sendScan = useCallback((code: string) => scanBoxRef.current?.send(code), []);
+  const catchSearchScan = useFieldScanCatcher(sendScan);
+
+  // Numbers still being saved finish before the review loads, so it includes them.
+  async function goToReview(path: string) {
+    await Promise.allSettled([...savesRef.current, scanBoxRef.current?.whenIdle()]);
+    navigate(path);
+  }
 
   const groups = useMemo(() => {
     if (!detail) return [];
@@ -147,6 +207,8 @@ export function StockCountPage() {
   const { count, lines, frames } = detail;
   const progress = countProgress(lines, frames);
   const isOpen = count.status === 'open';
+  // Staff counting an open count aren't told how many frames there are.
+  const showFrameTotals = isAdmin || !isOpen;
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
@@ -178,12 +240,24 @@ export function StockCountPage() {
 
       {count.status === 'posted' && <PostedCountSummary countId={count.id} lines={lines} />}
 
-      {isOpen && <CountScanBox countId={count.id} onCounted={applyScan} />}
+      {isOpen && (
+        <CountScanBox
+          countId={count.id}
+          onCounted={applyScan}
+          onCountClosed={() => void load()}
+          handleRef={scanBoxRef}
+        />
+      )}
 
       {isOpen &&
         (isAdmin ? (
           <Link
             to={`/stock-counts/${count.id}/review`}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+              e.preventDefault();
+              void goToReview(`/stock-counts/${count.id}/review`);
+            }}
             className="inline-block rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
           >
             Done counting: review and post
@@ -195,7 +269,9 @@ export function StockCountPage() {
       <p className="text-sm text-slate-600">
         {progress.productsCounted} of {progress.products} product{progress.products === 1 ? '' : 's'} counted
         {progress.frames > 0 || progress.framesSeen > 0
-          ? ` · ${progress.framesSeen} of ${progress.frames} frame${progress.frames === 1 ? '' : 's'} seen`
+          ? showFrameTotals
+            ? ` · ${progress.framesSeen} of ${progress.frames} frame${progress.frames === 1 ? '' : 's'} seen`
+            : ` · ${progress.framesSeen} frame${progress.framesSeen === 1 ? '' : 's'} seen`
           : ''}
         . Other registers&apos; scans show after Refresh.
       </p>
@@ -204,6 +280,9 @@ export function StockCountPage() {
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={(e) => {
+            if (isOpen) catchSearchScan(e, search, setSearch);
+          }}
           placeholder="Find a product"
           aria-label="Find a product in the count"
           className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -240,9 +319,10 @@ export function StockCountPage() {
                         frames={framesForProduct(frames, line.product_id)}
                         onSetSeen={saveSeen}
                         readOnly={!isOpen}
+                        showTotal={showFrameTotals}
                       />
                     ) : (
-                      <CountQtyRow key={line.id} line={line} onSave={saveQty} readOnly={!isOpen} />
+                      <CountQtyRow key={line.id} line={line} onSave={saveQty} onScan={sendScan} readOnly={!isOpen} />
                     ),
                   )}
                 </ul>

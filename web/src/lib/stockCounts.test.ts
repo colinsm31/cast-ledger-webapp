@@ -11,6 +11,8 @@ import {
   reviewTotals,
   scanResultMessage,
   seenFrameOutcome,
+  isClosedCountError,
+  zeroedTotals,
   type CountReviewRow,
   type StockCountFrame,
   type StockCountLine,
@@ -116,6 +118,7 @@ function reviewRow(variance: number | null, value: number | null): CountReviewRo
     unit_cost: 4,
     variance_value: value,
     reason: null,
+    moved_during_count: false,
   };
 }
 
@@ -145,9 +148,28 @@ describe('review helpers', () => {
     );
   });
 
-  it('works out what a frame becomes once seen', () => {
+  it('works out what a frame becomes once seen (a retired one is checked until the server says otherwise)', () => {
     expect(seenFrameOutcome('in_stock')).toBe('found');
-    expect(seenFrameOutcome('retired')).toBe('back_in_stock');
+    expect(seenFrameOutcome('retired')).toBe('check');
     expect(seenFrameOutcome('sold')).toBe('check');
+  });
+
+  it('adds up what counting uncounted products as 0 takes off', () => {
+    const shows = (productId: string, expected: number, cost: number | null, counted: number | null = null): CountReviewRow => ({
+      ...reviewRow(null, null),
+      product_id: productId,
+      expected_qty: expected,
+      unit_cost: cost,
+      counted_qty: counted,
+    });
+    const rows = [shows('a', 4, 3), shows('b', 2.5, null), shows('c', 6, 3), shows('d', 1, 2, 1)];
+    expect(zeroedTotals(rows, new Set(['a', 'b', 'd']))).toEqual({ products: 2, units: -6.5, value: -12 });
+    expect(zeroedTotals(rows, new Set())).toEqual({ products: 0, units: 0, value: 0 });
+  });
+
+  it('knows when a count was closed meanwhile', () => {
+    expect(isClosedCountError({ code: '55000', message: 'SC-1001 is posted' })).toBe(true);
+    expect(isClosedCountError({ code: '22023' })).toBe(false);
+    expect(isClosedCountError(new Error('x'))).toBe(false);
   });
 });

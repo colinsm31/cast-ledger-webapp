@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { StrictMode, useEffect, useRef } from 'react';
-import { useScanQueue } from './useScanQueue';
+import { messageNamesCode, useScanQueue } from './useScanQueue';
 
 afterEach(cleanup);
 
@@ -107,5 +107,42 @@ describe('useScanQueue', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(refusals).toEqual(['No product or frame has the barcode x', 'y: Network down']);
+  });
+});
+
+describe('messageNamesCode', () => {
+  it('finds the code only as a word of its own', () => {
+    expect(messageNamesCode('No product or frame has the barcode 1012', '1012')).toBe(true);
+    expect(messageNamesCode('RC-1 (Pure Aero) was already counted', 'RC-1')).toBe(true);
+    expect(messageNamesCode('SC-1012 is posted; nothing more can be counted in it', '1012')).toBe(false);
+    expect(messageNamesCode('Code a.b refused', 'a+b')).toBe(false);
+  });
+});
+
+describe('useScanQueue whenIdle', () => {
+  it('resolves once every queued code has been looked up', async () => {
+    const { lookup, finishAll } = slowLookups();
+    let queueApi: { enqueue: (code: string) => void; whenIdle: () => Promise<void> } | null = null;
+    function IdleHarness() {
+      const queue = useScanQueue<string>({ lookup, onResult: () => {}, onRefuse: () => {}, lookupChangesData: true });
+      queueApi = queue;
+      return null;
+    }
+    render(<IdleHarness />);
+    await expect(queueApi!.whenIdle()).resolves.toBeUndefined();
+    let idle = false;
+    act(() => {
+      queueApi!.enqueue('one');
+      queueApi!.enqueue('two');
+    });
+    void queueApi!.whenIdle().then(() => {
+      idle = true;
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(idle).toBe(false);
+    await finishAll();
+    expect(idle).toBe(true);
   });
 });

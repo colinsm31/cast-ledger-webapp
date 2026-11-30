@@ -44,13 +44,18 @@ export function PostedCountSummary({ countId, lines }: { countId: string; lines:
     for (const line of lines) map[line.id] = line;
     return map;
   }, [lines]);
+  const linesByProduct = useMemo(() => {
+    const map: Record<string, StockCountLine> = {};
+    for (const line of lines) map[line.product_id] = line;
+    return map;
+  }, [lines]);
 
   if (loadError) return <LoadError message={loadError} onRetry={() => setAttempt((value) => value + 1)} />;
   if (!rows) return <Spinner label="Loading what the count changed…" />;
 
   const differences = rows.filter((row) => Number(row.variance ?? 0) !== 0);
   const labelFor = (productId: string | undefined) =>
-    countedProductLabel(lines.find((line) => line.product_id === productId)?.products ?? null);
+    countedProductLabel((productId ? linesByProduct[productId]?.products : null) ?? null);
 
   return (
     <section className="space-y-2">

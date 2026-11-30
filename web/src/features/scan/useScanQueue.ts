@@ -10,8 +10,11 @@ export interface ScanQueueHandlers<T> {
   lookup: (code: string) => Promise<T>;
   /** Uses the lookup's answer. Called only while the screen is still showing. */
   onResult: (code: string, result: T) => void;
-  /** A refused code, with why (a failed lookup reads "<code>: <error>", or just the error when it names the code). */
-  onRefuse: (message: string) => void;
+  /**
+   * A refused code, with why (a failed lookup reads "<code>: <error>", or just
+   * the error when it names the code), and the lookup's error when it failed.
+   */
+  onRefuse: (message: string, error?: unknown) => void;
   /** Told when codes start and stop being looked up. */
   onCheckingChange?: (checking: boolean) => void;
   /**
@@ -20,6 +23,14 @@ export interface ScanQueueHandlers<T> {
    * count twice; a plain lookup is retried instead, so no scan is lost.
    */
   lookupChangesData?: boolean;
+}
+
+// MARK: - Helpers
+
+/** Whether a message names the code as a word of its own (not inside another, like "12" in "SC-1012"). */
+export function messageNamesCode(message: string, code: string): boolean {
+  const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[\\s(])${escaped}($|[\\s),.:;])`).test(message);
 }
 
 // MARK: - Hook
@@ -42,7 +53,15 @@ export function useScanQueue<T>(handlers: ScanQueueHandlers<T>) {
   // Counts mounts: a lookup that finishes after the screen remounted belongs to
   // a run that's been replaced, so its answer is dropped.
   const mountRef = useRef(0);
+  // Told when the queue next runs dry (whenIdle).
+  const idleWaitersRef = useRef<(() => void)[]>([]);
   const [checking, setChecking] = useState(false);
+
+  function settleIdleWaiters() {
+    const waiters = idleWaitersRef.current;
+    idleWaitersRef.current = [];
+    for (const resolve of waiters) resolve();
+  }
 
   function setCheckingBoth(value: boolean) {
     setChecking(value);
@@ -78,11 +97,12 @@ export function useScanQueue<T>(handlers: ScanQueueHandlers<T>) {
         if (!changesData) queueRef.current.shift();
         // Named once: "<code>: <error>", unless the error already names the code.
         const message = errorMessage(err);
-        handlersRef.current.onRefuse(message.includes(code) ? message : `${code}: ${message}`);
+        handlersRef.current.onRefuse(messageNamesCode(message, code) ? message : `${code}: ${message}`, err);
       }
     }
     workingRef.current = false;
     setCheckingBoth(false);
+    settleIdleWaiters();
   }
 
   useEffect(() => {
@@ -93,6 +113,8 @@ export function useScanQueue<T>(handlers: ScanQueueHandlers<T>) {
     else if (wasWorking) setCheckingBoth(false);
     return () => {
       mountRef.current += 1;
+      // Nothing more is looked up for this mount; don't leave anyone waiting.
+      settleIdleWaiters();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -106,6 +128,11 @@ export function useScanQueue<T>(handlers: ScanQueueHandlers<T>) {
     /** Nothing waiting or being looked up. */
     isIdle(): boolean {
       return !workingRef.current && queueRef.current.length === 0;
+    },
+    /** Resolves once nothing is waiting or being looked up (at once if that's now). */
+    whenIdle(): Promise<void> {
+      if (!workingRef.current && queueRef.current.length === 0) return Promise.resolve();
+      return new Promise((resolve) => idleWaitersRef.current.push(resolve));
     },
     checking,
   };

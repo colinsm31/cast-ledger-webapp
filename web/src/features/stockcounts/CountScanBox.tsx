@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { useScanQueue } from '../scan/useScanQueue';
 import { useScannerCapture } from '../scan/useScannerCapture';
-import { scanIntoCount, scanResultMessage, type CountScanResult } from '../../lib/stockCounts';
+import { isClosedCountError, scanIntoCount, scanResultMessage, type CountScanResult } from '../../lib/stockCounts';
 
 /** How many recent scans stay listed under the box. */
 const RECENT_SCANS_SHOWN = 8;
@@ -12,17 +12,31 @@ interface RecentScan {
   warning: boolean;
 }
 
+/** What the counting screen can do with the scan box. */
+export interface CountScanHandle {
+  /** Count a code scanned into another field on the screen (a quantity box, the filter). */
+  send: (code: string) => void;
+  /** Resolves once every scan sent so far has been counted or refused. */
+  whenIdle: () => Promise<void>;
+}
+
 // The scan box of a count. Each code is sent to the server in turn (the
 // shared scan queue), so a fast scanner never loses or doubles a scan; a scan
 // cut off by the screen remounting isn't sent again, since the server may
-// have counted it already. Scans made while another field has focus are
-// caught too, as long as no dialog is open.
+// have counted it already. Scans made with the focus elsewhere on the page,
+// or on a checkbox, are caught too, as long as no dialog is open; text boxes
+// on the counting screen hand theirs over through `handleRef`.
 export function CountScanBox({
   countId,
   onCounted,
+  onCountClosed,
+  handleRef,
 }: {
   countId: string;
   onCounted: (result: CountScanResult) => void;
+  /** A scan was refused because the count was posted or cancelled meanwhile. */
+  onCountClosed: () => void;
+  handleRef?: Ref<CountScanHandle>;
 }) {
   const [scan, setScan] = useState('');
   const [recent, setRecent] = useState<RecentScan[]>([]);
@@ -43,7 +57,10 @@ export function CountScanBox({
       remember(scanResultMessage(result), warning);
       onCounted(result);
     },
-    onRefuse: (message) => remember(message, true),
+    onRefuse: (message, error) => {
+      remember(message, true);
+      if (isClosedCountError(error)) onCountClosed();
+    },
   });
 
   function send(code: string) {
@@ -53,6 +70,7 @@ export function CountScanBox({
   }
 
   useScannerCapture(send, scanRef);
+  useImperativeHandle(handleRef, () => ({ send, whenIdle: queue.whenIdle }));
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4">
