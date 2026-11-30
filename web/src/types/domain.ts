@@ -301,6 +301,8 @@ export interface StringJob {
   assigned_to: string | null;
   // The job's number, printed on its tag as J<number> (0066).
   job_number: number;
+  // The secret in the customer's job status link (0135).
+  status_token: string;
   // The customer brought this side's string (0065): no catalog product.
   main_customer_supplied: boolean;
   cross_customer_supplied: boolean;
