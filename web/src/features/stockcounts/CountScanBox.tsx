@@ -21,9 +21,8 @@ export interface CountScanHandle {
 }
 
 // The scan box of a count. Each code is sent to the server in turn (the
-// shared scan queue), so a fast scanner never loses or doubles a scan; a scan
-// cut off by the screen remounting isn't sent again, since the server may
-// have counted it already. Scans made with the focus elsewhere on the page,
+// shared scan queue), so a fast scanner never loses or doubles a scan, even
+// when the screen remounts mid-scan. Scans made with the focus elsewhere on the page,
 // or on a checkbox, are caught too, as long as no dialog is open; text boxes
 // on the counting screen hand theirs over through `handleRef`.
 export function CountScanBox({

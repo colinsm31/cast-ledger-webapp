@@ -11,6 +11,7 @@ import {
   lineOpenQty,
   poLabel,
   productLabel,
+  receiveEntered,
   receiveLineQty,
   receiveProblem,
   receivePurchaseOrder,
@@ -40,7 +41,7 @@ export function ReceivePurchaseOrderPage() {
   const [error, setError] = useState<string | null>(null);
   // Racquet lines whose scans are still being looked up: Receive waits for them.
   const [checkingLines, setCheckingLines] = useState<Set<string>>(new Set());
-  const anythingEntered = Object.values(drafts).some((draft) => draft.qty.trim() !== '' || draft.barcodes.length > 0);
+  const anythingEntered = receiveEntered(order?.po_lines ?? [], drafts, note);
   useUnsavedChanges(anythingEntered && !busy);
   const confirmLeave = useConfirmLeave();
 

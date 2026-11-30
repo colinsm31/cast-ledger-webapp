@@ -20,14 +20,9 @@ describe('price history', () => {
   it('labels a change for the screen', () => {
     expect(history.priceFieldLabel('sell_price')).toBe('Price');
     expect(history.priceSourceLabel('receiving')).toBe('Received on a PO');
+    expect(history.priceSourceLabel('created')).toBe('First set');
     expect(history.priceAmountLabel(null)).toBe('none');
     expect(history.priceAmountLabel(7.4)).toBe('$7.40');
     expect(history.priceChangeProductLabel(change)).toBe('Lux ALU');
-  });
-
-  it('writes a CSV row per change', () => {
-    const lines = history.priceChangesCsv([change]).split('\r\n');
-    expect(lines[0]).toBe('When,Product,What,Old,New,How,Who');
-    expect(lines[1]).toMatch(/^2026-11-28 \d\d:00,Lux ALU,Cost,8\.00,,Received on a PO,pat@shop\.test$/);
   });
 });

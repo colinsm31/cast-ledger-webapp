@@ -79,13 +79,13 @@ describe('useScanQueue', () => {
       </StrictMode>,
     );
     await finishAll();
-    // 'a' was being recorded when the screen remounted: it isn't sent again
-    // (the server has it), and its answer is dropped; the screen reloads it.
+    // 'a' was being recorded when the screen remounted: the new mount takes
+    // the running loop over, so 'a' isn't sent again and its answer is kept.
     expect(sent).toEqual(['a', 'b']);
-    expect(results).toEqual(['B']);
+    expect(results).toEqual(['A', 'B']);
   });
 
-  it('looks a plain lookup up again after a remount, so no scan is lost', async () => {
+  it('runs one loop after a remount, so a plain lookup is neither repeated nor lost', async () => {
     const { sent, lookup, finishAll } = slowLookups();
     const results: string[] = [];
     render(
@@ -94,8 +94,18 @@ describe('useScanQueue', () => {
       </StrictMode>,
     );
     await finishAll();
-    expect(sent).toEqual(['a', 'a', 'b']);
+    expect(sent).toEqual(['a', 'b']);
     expect(results).toEqual(['A', 'B']);
+  });
+
+  it('stops looking up once the screen is gone', async () => {
+    const { sent, lookup, finishAll } = slowLookups();
+    const results: string[] = [];
+    const view = render(<Harness codes={['a', 'b']} lookup={lookup} results={results} refusals={[]} />);
+    view.unmount();
+    await finishAll();
+    expect(sent).toEqual(['a']);
+    expect(results).toEqual([]);
   });
 
   it('names a refused code once', async () => {

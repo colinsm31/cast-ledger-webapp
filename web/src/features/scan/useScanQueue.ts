@@ -18,9 +18,9 @@ export interface ScanQueueHandlers<T> {
   /** Told when codes start and stop being looked up. */
   onCheckingChange?: (checking: boolean) => void;
   /**
-   * The lookup records the scan on the server (counting). A code whose lookup
-   * was cut off by the screen remounting is then never sent again, so it can't
-   * count twice; a plain lookup is retried instead, so no scan is lost.
+   * The lookup records the scan on the server (counting): it leaves the queue
+   * as it's sent, so it can never be sent twice. A plain lookup leaves the
+   * queue once answered.
    */
   lookupChangesData?: boolean;
 }
@@ -40,9 +40,10 @@ export function messageNamesCode(message: string, code: string): boolean {
  * first lookup finishes, so they wait their turn and are looked up one at a
  * time, in order, each against the screen as it is by then. Nothing is lost
  * or doubled. React's development mode (and Fast Refresh) unmount and mount
- * again; the busy flag is reset on every mount and anything still queued is
- * picked up again (4C lesson). Used by the frame scan list (receiving) and by
- * stock counts.
+ * again: the new mount takes over a loop that's still running rather than
+ * starting a second one (4C review), and a loop left behind by a real
+ * unmount stops, so a later mount picks up anything still queued. Used by
+ * the frame scan list (receiving) and by stock counts.
  */
 export function useScanQueue<T>(handlers: ScanQueueHandlers<T>) {
   // Always use the latest handlers (they read the screen's current state).
@@ -50,9 +51,11 @@ export function useScanQueue<T>(handlers: ScanQueueHandlers<T>) {
   handlersRef.current = handlers;
   const queueRef = useRef<string[]>([]);
   const workingRef = useRef(false);
-  // Counts mounts: a lookup that finishes after the screen remounted belongs to
-  // a run that's been replaced, so its answer is dropped.
+  // Counts mounts, and which mount the running loop works for: a mount that
+  // finds the loop still running takes it over; a loop whose mount has gone
+  // (unmounted, not taken over) stops at its next step.
   const mountRef = useRef(0);
+  const loopMountRef = useRef(0);
   // Told when the queue next runs dry (whenIdle).
   const idleWaitersRef = useRef<(() => void)[]>([]);
   const [checking, setChecking] = useState(false);
@@ -70,8 +73,12 @@ export function useScanQueue<T>(handlers: ScanQueueHandlers<T>) {
 
   async function drainQueue() {
     if (workingRef.current) return;
-    const mount = mountRef.current;
-    const replaced = () => mountRef.current !== mount;
+    loopMountRef.current = mountRef.current;
+    const abandoned = () => mountRef.current !== loopMountRef.current;
+    // Stops a loop whose screen has gone, so a later mount can start afresh.
+    const stop = () => {
+      workingRef.current = false;
+    };
     workingRef.current = true;
     setCheckingBoth(true);
     while (queueRef.current.length > 0) {
@@ -87,13 +94,12 @@ export function useScanQueue<T>(handlers: ScanQueueHandlers<T>) {
       if (changesData) queueRef.current.shift();
       try {
         const result = await handler.lookup(code);
-        // Remounted (or unmounted) mid-lookup: a plain lookup stays queued for
-        // the next mount to look up again.
-        if (replaced()) return;
+        // Unmounted mid-lookup: a plain lookup stays queued for a later mount.
+        if (abandoned()) return stop();
         if (!changesData) queueRef.current.shift();
         handlersRef.current.onResult(code, result);
       } catch (err) {
-        if (replaced()) return;
+        if (abandoned()) return stop();
         if (!changesData) queueRef.current.shift();
         // Named once: "<code>: <error>", unless the error already names the code.
         const message = errorMessage(err);
@@ -107,10 +113,9 @@ export function useScanQueue<T>(handlers: ScanQueueHandlers<T>) {
 
   useEffect(() => {
     mountRef.current += 1;
-    const wasWorking = workingRef.current;
-    workingRef.current = false;
-    if (queueRef.current.length > 0) void drainQueue();
-    else if (wasWorking) setCheckingBoth(false);
+    // Mounted again while the loop is mid-lookup (development mode): take it over.
+    if (workingRef.current) loopMountRef.current = mountRef.current;
+    else if (queueRef.current.length > 0) void drainQueue();
     return () => {
       mountRef.current += 1;
       // Nothing more is looked up for this mount; don't leave anyone waiting.

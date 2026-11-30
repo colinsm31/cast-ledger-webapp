@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useBack, useConfirmLeave, useGuardedLink, useUnsavedChanges } from '../../app/BackContext';
+import { useLatestRequest } from '../../lib/latestRequest';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../auth/AuthContext';
 import { useDialog } from '../../components/Dialog';
@@ -123,10 +124,13 @@ export function PurchaseOrderPage() {
   useUnsavedChanges(Boolean(editable) && (dirty || (isNew && lines.length > 0)));
   const confirmLeave = useConfirmLeave();
   const guardedLink = useGuardedLink();
+  const startSkuRequest = useLatestRequest();
 
   // A new vendor's codes for the products on the order: each product's vendor
-  // SKU when it's usually ordered from that vendor, otherwise none.
+  // SKU when it's usually ordered from that vendor, otherwise none. Changing
+  // vendor again before the codes arrive throws the older answer away.
   async function refillVendorSkus(nextVendorId: string) {
+    const isLatest = startSkuRequest();
     const ids = lines.map((line) => line.productId);
     if (!nextVendorId || ids.length === 0) {
       setLines((current) => current.map((line) => ({ ...line, vendorSku: '' })));
@@ -136,6 +140,7 @@ export function PurchaseOrderPage() {
       .from('products')
       .select('id, vendor_id, vendor_sku')
       .in('id', ids);
+    if (!isLatest()) return;
     if (skuError) {
       setError(`Couldn't fill in the vendor's codes: ${errorMessage(skuError)}`);
       return;

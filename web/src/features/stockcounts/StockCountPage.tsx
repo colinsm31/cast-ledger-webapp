@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { useBack } from '../../app/BackContext';
+import { opensElsewhere } from '../../lib/links';
 import { LoadError } from '../../components/LoadError';
 import { Spinner } from '../../components/Spinner';
 import { fetchCategoryNames } from '../../lib/categoryNames';
@@ -254,7 +255,7 @@ export function StockCountPage() {
           <Link
             to={`/stock-counts/${count.id}/review`}
             onClick={(e) => {
-              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+              if (opensElsewhere(e)) return;
               e.preventDefault();
               void goToReview(`/stock-counts/${count.id}/review`);
             }}

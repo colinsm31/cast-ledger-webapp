@@ -282,6 +282,24 @@ export function emptyReceiveLine(line: Pick<PoLine, 'unit_cost'>): ReceiveLineDr
   return { qty: '', barcodes: [], unitCost: line.unit_cost == null ? '' : Number(line.unit_cost).toFixed(2) };
 }
 
+/**
+ * Whether anything's been entered on the receive screen: a quantity, a frame,
+ * a cost changed from the order's, or a note (4C review: costs and the note
+ * were left out, so leaving lost them without asking).
+ */
+export function receiveEntered(
+  lines: Pick<PoLine, 'id' | 'unit_cost'>[],
+  drafts: Record<string, ReceiveLineDraft>,
+  note: string,
+): boolean {
+  if (note.trim() !== '') return true;
+  return lines.some((line) => {
+    const draft = drafts[line.id];
+    if (!draft) return false;
+    return draft.qty.trim() !== '' || draft.barcodes.length > 0 || draft.unitCost.trim() !== emptyReceiveLine(line).unitCost;
+  });
+}
+
 /** How many a receive line is taking in. */
 export function receiveLineQty(line: PoLine, draft: ReceiveLineDraft): number {
   if (line.products?.is_serialized) return draft.barcodes.length;
