@@ -49,6 +49,8 @@ import { StartStockCountPage } from './features/stockcounts/StartStockCountPage'
 import { StockCountPage } from './features/stockcounts/StockCountPage';
 import { ReviewStockCountPage } from './features/stockcounts/ReviewStockCountPage';
 import { JobStatusPage } from './features/status/JobStatusPage';
+import { GroupsPage } from './features/groups/GroupsPage';
+import { GroupPage } from './features/groups/GroupPage';
 
 function SetupNeeded() {
   return (
@@ -136,6 +138,8 @@ function Gate() {
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/categories/:categoryId" element={<CategoryDetailPage />} />
           <Route path="/users" element={<UsersPage />} />
+          <Route path="/groups" element={<GroupsPage />} />
+          <Route path="/groups/:groupId" element={<GroupPage />} />
         </Route>
         <Route path="/customers" element={<CustomersListPage />} />
         <Route path="/customers/new" element={<CreateCustomerPage />} />

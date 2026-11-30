@@ -26,6 +26,7 @@ import { LoadError } from '../../components/LoadError';
 import { ActiveStatusPanel, InactiveBadge } from '../../components/ActiveStatus';
 import { CustomerRacketsPanel } from './CustomerRacketsPanel';
 import { PlayerProfilePanel } from './PlayerProfilePanel';
+import { CustomerGroupsPanel } from './CustomerGroupsPanel';
 import { PROFILE_SELECT, type ProfileCustomer } from '../../lib/playerProfile';
 import { RestringHistoryPanel } from './RestringHistoryPanel';
 import { CustomerDemosPanel } from '../demos/CustomerDemosPanel';
@@ -219,6 +220,7 @@ export function CustomerDetailPage() {
       />
 
       <PlayerProfilePanel customerId={customer.id} customer={customer} onSaved={load} />
+      <CustomerGroupsPanel customerId={customer.id} />
 
       {balancesError ? (
         <LoadError message={balancesError} onRetry={() => void load()} />
