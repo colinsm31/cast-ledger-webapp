@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { errorMessage } from '../../lib/errors';
 import { resolveBarcode } from '../scan/resolveBarcode';
+import { useScanQueue } from '../scan/useScanQueue';
 import { barcodeInUseMessage, barcodeListProblem } from './barcodeClash';
 
 /** One frame being received: its scanned barcode, or null for one without a barcode yet. */
@@ -12,7 +12,7 @@ export type BarcodeListUpdate = (update: (current: PendingBarcode[]) => PendingB
 // The scan list for receiving racquets: one personal barcode per frame, or a
 // frame with no barcode (it can get one, or a printed label, later). A code
 // already in the list or already used elsewhere is refused as it's scanned.
-// Scans that arrive while one is being looked up wait their turn, so a fast
+// Scans wait their turn in the shared scan queue (useScanQueue), so a fast
 // scanner never loses or doubles a frame (4C review). Every code refused in a
 // run of scans stays listed until the next run starts, so a refusal isn't
 // wiped by the good scan right after it (4C review 2). Used by a product's
@@ -34,39 +34,13 @@ export function UnitBarcodeScanner({
 }) {
   const [scan, setScan] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
-  const [checking, setChecking] = useState(false);
   const scanRef = useRef<HTMLInputElement>(null);
   // The list as it is now, including frames added since the last render.
   const listRef = useRef(barcodes);
-  const queueRef = useRef<string[]>([]);
-  const workingRef = useRef(false);
-  const mountedRef = useRef(true);
-  const onCheckingChangeRef = useRef(onCheckingChange);
 
   useEffect(() => {
     listRef.current = barcodes;
   }, [barcodes]);
-  useEffect(() => {
-    onCheckingChangeRef.current = onCheckingChange;
-  }, [onCheckingChange]);
-
-  function setCheckingBoth(value: boolean) {
-    setChecking(value);
-    onCheckingChangeRef.current?.(value);
-  }
-
-  // Set on every mount: React's development mode (and Fast Refresh) unmount
-  // and mount again. A lookup cut off by that leaves the queue marked busy, so
-  // the flag is reset and anything still queued is looked up again.
-  useEffect(() => {
-    mountedRef.current = true;
-    workingRef.current = false;
-    if (queueRef.current.length > 0) void drainQueue();
-    return () => {
-      mountedRef.current = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   function refuse(message: string) {
     setErrors((current) => [...current, message]);
@@ -81,36 +55,18 @@ export function UnitBarcodeScanner({
     });
   }
 
-  // Look up queued codes one at a time, each against the list as it is by then.
-  async function drainQueue() {
-    if (workingRef.current) return;
-    workingRef.current = true;
-    setCheckingBoth(true);
-    while (queueRef.current.length > 0) {
-      const code = queueRef.current[0];
-      const before = barcodeListProblem(listRef.current, code, max);
-      if (before) {
-        queueRef.current.shift();
-        refuse(before);
-        continue;
-      }
-      try {
-        const inUse = barcodeInUseMessage(await resolveBarcode(code));
-        // Unmounted mid-lookup: the code stays queued for the next mount.
-        if (!mountedRef.current) return;
-        queueRef.current.shift();
-        const after = inUse ?? barcodeListProblem(listRef.current, code, max);
-        if (after) refuse(after);
-        else add(code);
-      } catch (err) {
-        if (!mountedRef.current) return;
-        queueRef.current.shift();
-        refuse(`${code}: ${errorMessage(err)}`);
-      }
-    }
-    workingRef.current = false;
-    setCheckingBoth(false);
-  }
+  // Each code is checked against the list as it is by its turn, then looked up.
+  const queue = useScanQueue({
+    precheck: (code) => barcodeListProblem(listRef.current, code, max),
+    lookup: resolveBarcode,
+    onResult: (code, match) => {
+      const problem = barcodeInUseMessage(match) ?? barcodeListProblem(listRef.current, code, max);
+      if (problem) refuse(problem);
+      else add(code);
+    },
+    onRefuse: refuse,
+    onCheckingChange,
+  });
 
   function enqueue() {
     const code = scan.trim();
@@ -118,9 +74,8 @@ export function UnitBarcodeScanner({
     // Clear the box first, so the next scan isn't wiped when this one finishes.
     setScan('');
     // A new run of scans starts with no refusals showing.
-    if (!workingRef.current && queueRef.current.length === 0) setErrors([]);
-    queueRef.current.push(code);
-    void drainQueue();
+    if (queue.isIdle()) setErrors([]);
+    queue.enqueue(code);
     scanRef.current?.focus();
   }
 
@@ -162,7 +117,7 @@ export function UnitBarcodeScanner({
       <button onClick={addWithoutBarcode} className="mt-2 text-sm font-medium text-blue-600 hover:underline">
         + Add a unit without a barcode
       </button>
-      {checking && <p className="mt-2 text-xs text-slate-500">Checking…</p>}
+      {queue.checking && <p className="mt-2 text-xs text-slate-500">Checking…</p>}
 
       {errors.length > 0 && (
         <ul className="mt-2 space-y-0.5 text-sm text-red-600">

@@ -250,6 +250,7 @@ export function HomePage() {
         <NavCard to="/end-of-day" label="End of Day" />
         {isAdmin && <NavCard to="/reports" label="Reports" />}
         <NavCard to="/purchasing" label="Purchasing" />
+        <NavCard to="/stock-counts" label="Stock Counts" />
       </div>
 
       {user?.email && (

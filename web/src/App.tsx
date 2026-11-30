@@ -44,6 +44,10 @@ import { VendorPage } from './features/purchasing/VendorPage';
 import { PurchaseOrderPage } from './features/purchasing/PurchaseOrderPage';
 import { ReceivePurchaseOrderPage } from './features/purchasing/ReceivePurchaseOrderPage';
 import { PurchaseOrderPrintPage } from './features/purchasing/PurchaseOrderPrintPage';
+import { StockCountsPage } from './features/stockcounts/StockCountsPage';
+import { StartStockCountPage } from './features/stockcounts/StartStockCountPage';
+import { StockCountPage } from './features/stockcounts/StockCountPage';
+import { ReviewStockCountPage } from './features/stockcounts/ReviewStockCountPage';
 
 function SetupNeeded() {
   return (
@@ -120,6 +124,10 @@ function Gate() {
         <Route path="/purchase-orders/new" element={<RequireAdmin><PurchaseOrderPage /></RequireAdmin>} />
         <Route path="/purchase-orders/:poId" element={<PurchaseOrderPage />} />
         <Route path="/purchase-orders/:poId/receive" element={<ReceivePurchaseOrderPage />} />
+        <Route path="/stock-counts" element={<StockCountsPage />} />
+        <Route path="/stock-counts/new" element={<StartStockCountPage />} />
+        <Route path="/stock-counts/:countId" element={<StockCountPage />} />
+        <Route path="/stock-counts/:countId/review" element={<RequireAdmin><ReviewStockCountPage /></RequireAdmin>} />
         <Route path="/vendors/new" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
         <Route path="/vendors/:vendorId" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
         <Route element={<RequireAdmin><SettingsLayout /></RequireAdmin>}>

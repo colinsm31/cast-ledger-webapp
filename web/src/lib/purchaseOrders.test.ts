@@ -110,6 +110,17 @@ describe('receiving', () => {
     r: { ...po.emptyReceiveLine(racquetLine), ...r },
   });
 
+  it('counts a changed cost or a note as something entered, not just quantities', () => {
+    const lines = [stringLine, racquetLine];
+    expect(po.receiveEntered(lines, drafts({}, {}), '')).toBe(false);
+    expect(po.receiveEntered(lines, drafts({}, {}), '  ')).toBe(false);
+    expect(po.receiveEntered(lines, drafts({ unitCost: '7.50' }, {}), '')).toBe(false);
+    expect(po.receiveEntered(lines, drafts({ unitCost: '8.00' }, {}), '')).toBe(true);
+    expect(po.receiveEntered(lines, drafts({}, {}), 'Box damaged')).toBe(true);
+    expect(po.receiveEntered(lines, drafts({}, { barcodes: [null] }), '')).toBe(true);
+    expect(po.receiveEntered(lines, drafts({ qty: '2' }, {}), '')).toBe(true);
+  });
+
   it('needs something to have arrived', () => {
     expect(po.receiveProblem(order, drafts({}, {}))).toBe('Enter what arrived.');
   });

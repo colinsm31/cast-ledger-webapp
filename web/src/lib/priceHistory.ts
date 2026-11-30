@@ -1,14 +1,15 @@
 // A product's selling price and cost history (0130): each change, the old and
 // new amounts, who made it, when, and whether it was an edit or a delivery
-// received against a purchase order. Written by the database; read-only here.
+// received against a purchase order. It starts with the product's first
+// price and cost (0134). Written by the database; read-only here.
 
 import { supabase } from './supabase';
-import { csvMoney, localDateTimeString, toCsv } from './csv';
+import { formatMoney } from './money';
 import { fetchAllPages } from './paging';
-import { staffLabel, type StaffRef } from './staff';
+import type { StaffRef } from './staff';
 
 export type PriceField = 'sell_price' | 'cost';
-export type PriceChangeSource = 'edit' | 'receiving';
+export type PriceChangeSource = 'created' | 'edit' | 'receiving';
 
 export interface PriceChange {
   id: string;
@@ -27,7 +28,11 @@ const COLUMNS =
   'changer:profiles!product_price_changes_changed_by_fkey(email)';
 
 const FIELD_LABELS: Record<PriceField, string> = { sell_price: 'Price', cost: 'Cost' };
-const SOURCE_LABELS: Record<PriceChangeSource, string> = { edit: 'Edited', receiving: 'Received on a PO' };
+const SOURCE_LABELS: Record<PriceChangeSource, string> = {
+  created: 'First set',
+  edit: 'Edited',
+  receiving: 'Received on a PO',
+};
 
 export function priceFieldLabel(field: PriceField): string {
   return FIELD_LABELS[field];
@@ -39,7 +44,7 @@ export function priceSourceLabel(source: PriceChangeSource): string {
 
 /** "$20.00", or "none" when there was no amount. */
 export function priceAmountLabel(value: number | null): string {
-  return value == null ? 'none' : `$${Number(value).toFixed(2)}`;
+  return value == null ? 'none' : formatMoney(Number(value));
 }
 
 /** A product's latest changes, newest first. */
@@ -71,19 +76,4 @@ export async function fetchPriceChanges(range: { from: Date; to: Date }): Promis
 
 export function priceChangeProductLabel(change: PriceChange): string {
   return [change.products?.brand, change.products?.name].filter(Boolean).join(' ') || 'Unknown product';
-}
-
-export function priceChangesCsv(rows: PriceChange[]): string {
-  return toCsv(
-    ['When', 'Product', 'What', 'Old', 'New', 'How', 'Who'],
-    rows.map((row) => [
-      localDateTimeString(row.changed_at),
-      priceChangeProductLabel(row),
-      priceFieldLabel(row.field),
-      csvMoney(row.old_value),
-      csvMoney(row.new_value),
-      priceSourceLabel(row.source),
-      staffLabel(row.changer),
-    ]),
-  );
 }

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDialog } from '../components/Dialog';
+import { opensElsewhere } from '../lib/links';
 
 // Lets a page declare where its "Back" button should go — its logical parent in
 // the cascade — instead of relying on browser history (which would return to a
@@ -88,13 +89,16 @@ export function useUnsavedChanges(unsaved: boolean) {
 
 /**
  * For an in-page link: asks "Leave without saving?" when there are unsaved
- * edits, then follows it (4C review 2: links skipped the question).
+ * edits, then follows it (4C review 2: links skipped the question). A click
+ * that opens the link elsewhere (Cmd/Ctrl/Shift/Alt-click, middle click)
+ * leaves this page as it is, so the browser handles it as usual.
  */
 export function useGuardedLink(): (to: string) => (event: MouseEvent) => void {
   const confirmLeave = useConfirmLeave();
   const navigate = useNavigate();
   return useCallback(
     (to: string) => (event: MouseEvent) => {
+      if (opensElsewhere(event)) return;
       event.preventDefault();
       void confirmLeave().then((leave) => {
         if (leave) navigate(to);
