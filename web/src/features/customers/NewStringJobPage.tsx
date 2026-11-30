@@ -30,6 +30,7 @@ import { defaultPromise, fromLocalInput, promiseProblem, toLocalInput } from '..
 
 import { SETUP_COLUMNS, setupToRows } from '../stringjobs/lastSetup';
 import { LastSetupPanel, type LastSetup } from '../stringjobs/LastSetupPanel';
+import { preferredSetup, PROFILE_SELECT, type ProfileCustomer } from '../../lib/playerProfile';
 import type { StringSetup } from '../stringjobs/stringSummary';
 
 type PastJob = StringSetup & {
@@ -44,7 +45,7 @@ export function NewStringJobPage() {
   useBack(customerId ? `/customers/${customerId}` : '/customers');
 
   const [racket, setRacket] = useState<CustomerRacket | null>(null);
-  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [customer, setCustomer] = useState<(Customer & ProfileCustomer) | null>(null);
   const [catalog, setCatalog] = useState<CatalogString[]>([]);
   const [dims, setDims] = useState<string[]>([]);
   const [availableById, setAvailableById] = useState<Record<string, number>>({});
@@ -79,7 +80,7 @@ export function NewStringJobPage() {
         await Promise.all([
         supabase.from('customer_rackets').select('*').eq('id', racketId).single(),
         customerId
-          ? supabase.from('customers').select('*').eq('id', customerId).single()
+          ? supabase.from('customers').select(PROFILE_SELECT).eq('id', customerId).single()
           : Promise.resolve({ data: null, error: null }),
         // Every product and its availability, not just the first 1000 (#5).
         fetchAllRowsResult('products', 'id, brand, name, attributes, sell_price, categories(name)', ['brand', 'id']),
@@ -118,7 +119,7 @@ export function NewStringJobPage() {
       }
       setRacket(racketRes.data as CustomerRacket);
       setOpenJobId((openJobRes.data as { id: string } | null)?.id ?? null);
-      if (customerRes.data) setCustomer(customerRes.data as Customer);
+      if (customerRes.data) setCustomer(customerRes.data as unknown as Customer & ProfileCustomer);
       setDims(stringDims((attrsRes.data ?? []) as unknown as AttributeDefRaw[]));
       setCatalog(toCatalogStrings((productsRes.data ?? []) as unknown as StringProductRaw[]));
 
@@ -132,7 +133,10 @@ export function NewStringJobPage() {
       const last = lastJobRes.data as unknown as PastJob | null;
       setRacketLast(last);
       setCustomerLast(customerLastRes.data as unknown as PastJob | null);
+      // Start from the racquet's last setup, else the player's preferred one.
+      const preferred = customerRes.data ? preferredSetup(customerRes.data as unknown as ProfileCustomer) : null;
       if (last) applySetup(last);
+      else if (preferred) applySetup(preferred);
     })();
   }, [racketId, customerId]);
 
@@ -145,7 +149,9 @@ export function NewStringJobPage() {
     setCrossTensionEdited(rows.crossTensionEdited);
   }
 
+  const preferred = customer ? preferredSetup(customer) : null;
   const lastSetups: LastSetup[] = [
+    ...(preferred ? [{ key: 'preferred', label: 'Preferred setup (player profile)', job: { ...preferred, entered_at: null } }] : []),
     ...(racketLast ? [{ key: 'racket', label: 'Last time on this racquet', job: racketLast }] : []),
     ...(customerLast
       ? [{ key: 'customer', label: `Last time on ${racketName(customerLast.customer_rackets)}`, job: customerLast }]

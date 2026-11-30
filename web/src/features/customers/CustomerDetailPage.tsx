@@ -25,6 +25,8 @@ import { Spinner } from '../../components/Spinner';
 import { LoadError } from '../../components/LoadError';
 import { ActiveStatusPanel, InactiveBadge } from '../../components/ActiveStatus';
 import { CustomerRacketsPanel } from './CustomerRacketsPanel';
+import { PlayerProfilePanel } from './PlayerProfilePanel';
+import { PROFILE_SELECT, type ProfileCustomer } from '../../lib/playerProfile';
 import { RestringHistoryPanel } from './RestringHistoryPanel';
 import { CustomerDemosPanel } from '../demos/CustomerDemosPanel';
 import { useBack } from '../../app/BackContext';
@@ -64,7 +66,7 @@ type CustomerTab = 'rackets' | 'restrings' | 'demos' | 'purchases' | 'messages';
 
 export function CustomerDetailPage() {
   const { customerId } = useParams<{ customerId: string }>();
-  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [customer, setCustomer] = useState<(Customer & ProfileCustomer) | null>(null);
   const [history, setHistory] = useState<PurchaseHistoryRow[]>([]);
   const [storeCredit, setStoreCredit] = useState(0);
   const [giftCards, setGiftCards] = useState<{ code: string; balance: number }[]>([]);
@@ -95,13 +97,13 @@ export function CustomerDetailPage() {
     if (!customerId) return;
     // Moving to another customer, answers for the previous one are ignored (#37).
     const isLatest = startRequest();
-    const custRes = await supabase.from('customers').select('*').eq('id', customerId).single();
+    const custRes = await supabase.from('customers').select(PROFILE_SELECT).eq('id', customerId).single();
     if (!isLatest()) return;
     if (custRes.error) {
       setError(errorMessage(custRes.error));
       return;
     }
-    setCustomer(custRes.data as Customer);
+    setCustomer(custRes.data as unknown as Customer & ProfileCustomer);
 
     // Account balances: store credit + this customer's gift cards.
     const [scRes, gcRes] = await Promise.all([
@@ -215,6 +217,8 @@ export function CustomerDetailPage() {
         }}
         onChanged={() => void load()}
       />
+
+      <PlayerProfilePanel customerId={customer.id} customer={customer} onSaved={load} />
 
       {balancesError ? (
         <LoadError message={balancesError} onRetry={() => void load()} />
