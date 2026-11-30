@@ -1246,7 +1246,7 @@ function GroupPriceTag({
     return (
       <p className="mt-1 text-xs text-slate-500">
         <button type="button" onClick={onRestore} className="text-blue-600 hover:underline">
-          Use {line.groupPriceAvailable.groupName}'s price (−${fromCents(line.groupPriceAvailable.eachCents).toFixed(2)} each)
+          Use the group price ({line.groupPriceAvailable.groupName}, −${fromCents(line.groupPriceAvailable.eachCents).toFixed(2)} each)
         </button>
       </p>
     );
