@@ -37,7 +37,7 @@ import {
   isPriceChanged,
   PRICE_REASON_LOOKUP_KIND,
 } from '../../lib/priceOverride';
-import { hasSubCent, SUB_CENT_MESSAGE } from '../../lib/money';
+import { formatMoney, hasSubCent, SUB_CENT_MESSAGE } from '../../lib/money';
 import { PickOrAdd } from '../lookups/PickOrAdd';
 import { saleMethodsFor } from '../../lib/paymentMethods';
 import { useDialog } from '../../components/Dialog';
@@ -152,33 +152,47 @@ export function NewSalePage() {
   const gcBusyRef = useRef(false);
   // The ticket customer's unpaid open string jobs, offered as one-tap lines.
   const [customerJobs, setCustomerJobs] = useState<TicketJob[]>([]);
-  // The ticket customer's active coach, team and club groups (0138).
-  const [customerGroups, setCustomerGroups] = useState<CustomerGroup[]>([]);
+  // The ticket customer's active coach, team and club groups (0138), kept
+  // with whose they are, so a customer switch never prices lines with the
+  // previous customer's groups (0139).
+  const [groupsLoaded, setGroupsLoaded] = useState<{ customerId: string; groups: CustomerGroup[] } | null>(null);
   const [groupsError, setGroupsError] = useState<string | null>(null);
+  const [groupsAttempt, setGroupsAttempt] = useState(0);
   const scanRef = useRef<HTMLInputElement>(null);
   const customerId = customer?.id ?? null;
+  const customerGroups = useMemo(
+    () => (customerId && groupsLoaded?.customerId === customerId ? groupsLoaded.groups : []),
+    [customerId, groupsLoaded],
+  );
+  // Payment and Hold wait for the customer's group prices (0139).
+  const groupsLoading = customerId != null && groupsLoaded?.customerId !== customerId && groupsError == null;
+  const previousCustomerId = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    // A different customer starts with every group price on again.
+    if (previousCustomerId.current !== undefined && previousCustomerId.current !== customerId) {
+      setLines((prev) => (prev.some((l) => l.noGroupPrice) ? prev.map((l) => ({ ...l, noGroupPrice: false })) : prev));
+    }
+    previousCustomerId.current = customerId;
+  }, [customerId]);
 
   useEffect(() => {
     setGroupsError(null);
-    if (!customerId) {
-      setCustomerGroups([]);
-      return;
-    }
+    if (!customerId) return;
     let active = true;
     fetchCustomerGroups(customerId).then(
       (groups) => {
-        if (active) setCustomerGroups(groups.filter((group) => group.is_active));
+        if (active) setGroupsLoaded({ customerId, groups: groups.filter((group) => group.is_active) });
       },
       (err: unknown) => {
         if (!active) return;
-        setCustomerGroups([]);
         setGroupsError(`Couldn't load the customer's group prices, so none are applied: ${errorMessage(err)}`);
       },
     );
     return () => {
       active = false;
     };
-  }, [customerId]);
+  }, [customerId, groupsAttempt]);
 
   const focusScan = () => scanRef.current?.focus();
   useEffect(() => {
@@ -628,6 +642,10 @@ export function NewSalePage() {
       setError('Scan at least one item.');
       return;
     }
+    if (groupsLoading) {
+      setError("The customer's group prices are still loading.");
+      return;
+    }
     for (const l of lines) {
       if (Number(l.price) < 0 || Number.isNaN(Number(l.price))) {
         setError(`Enter a valid price for ${l.label}.`);
@@ -1026,7 +1044,7 @@ export function NewSalePage() {
                     onRemove={() => updateLine(l.key, { noGroupPrice: true })}
                     onRestore={() => updateLine(l.key, { noGroupPrice: false })}
                   />
-                  {!l.giftCardId && !l.groupId && (
+                  {!l.giftCardId && (
                     <LineDiscount
                       open={discountOpenKeys.has(l.key)}
                       discount={l.discount ?? ''}
@@ -1136,7 +1154,10 @@ export function NewSalePage() {
 
       {groupsError && (
         <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          ⚠ {groupsError}
+          ⚠ {groupsError}{' '}
+          <button type="button" onClick={() => setGroupsAttempt((n) => n + 1)} className="font-medium underline">
+            Try again
+          </button>
         </p>
       )}
 
@@ -1172,14 +1193,14 @@ export function NewSalePage() {
       <div className="flex gap-2">
         <button
           onClick={() => void openPayment()}
-          disabled={lines.length === 0 || !settings || quoting}
+          disabled={lines.length === 0 || !settings || quoting || groupsLoading}
           className="flex-1 rounded-lg bg-green-600 px-4 py-3 text-base font-semibold text-white hover:bg-green-700 disabled:opacity-50"
         >
-          {quoting ? 'Checking…' : `Payment Type · $${total.toFixed(2)}`}
+          {quoting ? 'Checking…' : groupsLoading ? 'Loading group prices…' : `Payment Type · $${total.toFixed(2)}`}
         </button>
         <button
           onClick={() => setHoldName(defaultHoldName(customer))}
-          disabled={lines.length === 0}
+          disabled={lines.length === 0 || groupsLoading}
           className="rounded-lg border border-slate-300 px-4 py-3 text-base font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           Hold
@@ -1235,10 +1256,21 @@ function GroupPriceTag({
     return (
       <p className="mt-1 text-xs text-green-700">
         <span className="rounded-full bg-green-100 px-2 py-0.5 font-semibold">Group price</span>{' '}
-        {line.groupName}: −${fromCents(line.groupDiscountEachCents).toFixed(2)} each ·{' '}
+        {line.groupName}: −{formatMoney(fromCents(line.groupDiscountEachCents))} each ·{' '}
         <button type="button" onClick={onRemove} className="text-slate-500 hover:underline">
           take off
         </button>
+        {line.typedDiscountSetAside && (
+          <span className="block text-slate-500">The group price takes more off, so it's used instead of the discount typed.</span>
+        )}
+      </p>
+    );
+  }
+  if (line.typedDiscountWins && line.groupPriceAvailable) {
+    return (
+      <p className="mt-1 text-xs text-slate-500">
+        The discount typed takes more off than {line.groupPriceAvailable.groupName}'s group price (−
+        {formatMoney(fromCents(line.groupPriceAvailable.eachCents))} each), so it's used instead.
       </p>
     );
   }
@@ -1246,7 +1278,7 @@ function GroupPriceTag({
     return (
       <p className="mt-1 text-xs text-slate-500">
         <button type="button" onClick={onRestore} className="text-blue-600 hover:underline">
-          Use the group price ({line.groupPriceAvailable.groupName}, −${fromCents(line.groupPriceAvailable.eachCents).toFixed(2)} each)
+          Use the group price ({line.groupPriceAvailable.groupName}, −{formatMoney(fromCents(line.groupPriceAvailable.eachCents))} each)
         </button>
       </p>
     );

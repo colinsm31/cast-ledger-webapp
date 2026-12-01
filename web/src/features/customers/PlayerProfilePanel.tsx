@@ -28,23 +28,34 @@ export function PlayerProfilePanel({
   onSaved: () => void | Promise<void>;
 }) {
   const [form, setForm] = useState<ProfileForm | null>(null);
-  const [strings, setStrings] = useState<CatalogString[]>([]);
+  // Null until the strings load; loaded once, when editing starts (review #8).
+  const [strings, setStrings] = useState<CatalogString[] | null>(null);
+  const [stringsError, setStringsError] = useState<string | null>(null);
+  const [stringsAttempt, setStringsAttempt] = useState(0);
+  const editing = form != null;
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const setup = preferredSetupText(customer, stringSummary);
 
+  const stringsLoaded = strings != null;
   useEffect(() => {
-    if (!form || strings.length > 0) return;
+    if (!editing || stringsLoaded) return;
+    let active = true;
+    setStringsError(null);
     void fetchAllRowsResult<StringProductRaw>('products', 'id, brand, name, attributes, sell_price, is_active, categories(name)', ['brand', 'id']).then(
       ({ data, error: err }) => {
-        if (err) setError(errorMessage(err));
+        if (!active) return;
+        if (err) setStringsError(errorMessage(err));
         else
           setStrings(
             toCatalogStrings(((data ?? []) as (StringProductRaw & { is_active: boolean })[]).filter((p) => p.is_active)),
           );
       },
     );
-  }, [form, strings.length]);
+    return () => {
+      active = false;
+    };
+  }, [editing, stringsLoaded, stringsAttempt]);
 
   function change(changes: Partial<ProfileForm>) {
     setForm((current) => (current ? { ...current, ...changes } : current));
@@ -70,8 +81,11 @@ export function PlayerProfilePanel({
   }
 
   // A string chosen before it was made inactive still shows as chosen.
-  const options = (selected: string) =>
-    selected && !strings.some((s) => s.id === selected) ? [{ id: selected, label: '(current string, no longer active)' }] : [];
+  const options = (selected: string) => {
+    if (!selected) return [];
+    if (!strings) return [{ id: selected, label: 'Loading strings…' }];
+    return strings.some((s) => s.id === selected) ? [] : [{ id: selected, label: '(current string, no longer active)' }];
+  };
 
   return (
     <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
@@ -118,7 +132,7 @@ export function PlayerProfilePanel({
                     {options(form[productKey]).map((o) => (
                       <option key={o.id} value={o.id}>{o.label}</option>
                     ))}
-                    {strings.map((s) => (
+                    {(strings ?? []).map((s) => (
                       <option key={s.id} value={s.id}>{stringLabel(s)}</option>
                     ))}
                   </select>
@@ -147,6 +161,14 @@ export function PlayerProfilePanel({
             </button>
           </div>
         </div>
+      )}
+      {form && stringsError && (
+        <p className="text-sm text-red-600">
+          Couldn't load the strings: {stringsError}{' '}
+          <button type="button" onClick={() => setStringsAttempt((n) => n + 1)} className="font-medium underline">
+            Try again
+          </button>
+        </p>
       )}
       {error && <p className="text-sm text-red-600">{error}</p>}
     </section>

@@ -102,9 +102,9 @@ export function jobStatusTimeText(job: Pick<JobStatus, 'status' | 'promised_at' 
 
 /** The customer's link for a job, or null while the shop's web address isn't set. */
 export function jobStatusLink(baseUrl: string | null | undefined, token: string): string | null {
-  const base = baseUrl?.trim();
-  return base ? `${base.replace(/\/+$/, '')}/status/${token}` : null;
+  const base = baseUrl?.trim().replace(/\/+$/, '').replace(/\/status$/i, '');
+  return base ? `${base}/status/${token}` : null;
 }
 
 /** The shop's web address check, matching the database's (0135). */
-export const STATUS_LINK_BASE_PATTERN = /^https?:\/\/[^\s/?#]+(\/[^\s?#]*)?$/;
+export const STATUS_LINK_BASE_PATTERN = /^https?:\/\/[^\s/?#]+(\/[^\s?#]*)?$/i;

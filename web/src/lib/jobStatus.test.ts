@@ -79,6 +79,7 @@ describe('wording', () => {
 describe('jobStatusLink', () => {
   it('builds the customer\'s link, or none while links are off', () => {
     expect(jobStatusLink('https://shop.example.com/', 'tok')).toBe('https://shop.example.com/status/tok');
+    expect(jobStatusLink('https://shop.example.com/STATUS/', 'tok')).toBe('https://shop.example.com/status/tok');
     expect(jobStatusLink('  ', 'tok')).toBeNull();
     expect(jobStatusLink(null, 'tok')).toBeNull();
   });

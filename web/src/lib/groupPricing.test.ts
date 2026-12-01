@@ -38,7 +38,7 @@ describe('bestGroupPrice', () => {
 });
 
 describe('applyGroupPrices', () => {
-  it('puts the best group price on each line and drops its own discount box', () => {
+  it('puts the best group price on each line, keeping (not sending) a smaller typed discount', () => {
     const [product, card] = applyGroupPrices(
       [
         { productId: 'p', price: '20', discount: '0.05' },
@@ -46,9 +46,26 @@ describe('applyGroupPrices', () => {
       ],
       [kim],
     );
-    expect(product).toMatchObject({ groupId: 'g1', groupName: 'Kim Academy', groupDiscountEachCents: 200, discount: '' });
+    expect(product).toMatchObject({ groupId: 'g1', groupDiscountEachCents: 200, discount: '0.05', typedDiscountSetAside: true });
     expect(card).toMatchObject({ groupId: undefined, groupPriceAvailable: null });
   });
+
+  it('lets a bigger typed discount win over the group (0139)', () => {
+    const [line] = applyGroupPrices([{ productId: 'p', price: '20', discount: '0.5' }], [kim]);
+    expect(line).toMatchObject({ groupId: undefined, discount: '0.5', typedDiscountWins: true, groupPriceAvailable: { eachCents: 200 } });
+  });
+
+  it('takes a product\'s cut off the catalog price, never more than the line (0139)', () => {
+    expect(groupDiscountEachCents({ productId: 'p', price: '200', listPrice: 20 }, kim)).toBe(200);
+    expect(groupDiscountEachCents({ productId: 'p', price: '1', listPrice: 20 }, kim)).toBe(100);
+    expect(groupDiscountEachCents({ productId: 'p', price: '18', listPrice: 20 }, kim)).toBe(200);
+  });
+
+  it('ignores a typed discount that isn\'t valid', () => {
+    const [line] = applyGroupPrices([{ productId: 'p', price: '20', discount: '30' }], [kim]);
+    expect(line).toMatchObject({ groupId: 'g1', typedDiscountSetAside: false });
+  });
+
   it('leaves a line the cashier took it off, offering it back', () => {
     const [line] = applyGroupPrices([{ productId: 'p', price: '20', noGroupPrice: true, discount: '0.05' }], [kim]);
     expect(line).toMatchObject({ groupId: undefined, discount: '0.05', groupPriceAvailable: { groupId: 'g1', eachCents: 200 } });

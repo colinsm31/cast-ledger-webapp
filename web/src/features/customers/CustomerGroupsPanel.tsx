@@ -25,7 +25,16 @@ export function CustomerGroupsPanel({ customerId }: { customerId: string }) {
     void load();
   }, [load]);
 
-  if (error) return <p className="text-sm text-red-600">Couldn't load the customer's groups: {error}</p>;
+  if (error) {
+    return (
+      <p className="text-sm text-red-600">
+        Couldn't load the customer's groups: {error}{' '}
+        <button type="button" onClick={() => void load()} className="font-medium underline">
+          Try again
+        </button>
+      </p>
+    );
+  }
   if (!groups) return null;
   if (groups.length === 0 && !isAdmin) return null;
 

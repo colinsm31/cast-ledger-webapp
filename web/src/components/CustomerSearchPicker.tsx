@@ -17,6 +17,7 @@ export function CustomerSearchPicker({
   excludeIds?: string[];
 }) {
   const [query, setQuery] = useState('');
+  const [picking, setPicking] = useState(false);
   const { matches, searching } = useCustomerMatches(query);
   const shown = matches.filter((match) => !excludeIds.includes(match.id));
 
@@ -37,11 +38,18 @@ export function CustomerSearchPicker({
               <span className="text-slate-800">{customerNameLastFirst(customer)}</span>
               <button
                 type="button"
+                disabled={picking}
                 onClick={async () => {
-                  await onPick(customer);
-                  setQuery('');
+                  if (picking) return;
+                  setPicking(true);
+                  try {
+                    await onPick(customer);
+                    setQuery('');
+                  } finally {
+                    setPicking(false);
+                  }
                 }}
-                className="text-sm font-medium text-blue-600 hover:underline"
+                className="text-sm font-medium text-blue-600 hover:underline disabled:opacity-50"
               >
                 {actionLabel}
               </button>

@@ -41,25 +41,37 @@ export function GroupPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    if (isNew || !groupId) return;
-    setLoadError(null);
-    const [groupRes, membersRes] = await Promise.all([
-      supabase.from('customer_groups').select(GROUP_SELECT).eq('id', groupId).single(),
-      supabase.from('customer_group_members').select('customers ( id, first_name, last_name, is_active )').eq('group_id', groupId),
-    ]);
-    if (groupRes.error || membersRes.error) {
-      setLoadError(errorMessage(groupRes.error ?? membersRes.error));
-      return;
-    }
-    setForm(groupToForm(toGroup(groupRes.data as unknown as CustomerGroup)));
+  // Members load on their own, so adding or removing one never resets
+  // unsaved edits to the group (review #7).
+  const loadMembers = useCallback(async (): Promise<string | null> => {
+    if (isNew || !groupId) return null;
+    const { data, error: err } = await supabase
+      .from('customer_group_members')
+      .select('customers ( id, first_name, last_name, is_active )')
+      .eq('group_id', groupId);
+    if (err) return errorMessage(err);
     setMembers(
-      ((membersRes.data ?? []) as unknown as { customers: Member | null }[])
+      ((data ?? []) as unknown as { customers: Member | null }[])
         .map((row) => row.customers)
         .filter((member): member is Member => member !== null)
         .sort((a, b) => customerNameLastFirst(a).localeCompare(customerNameLastFirst(b))),
     );
+    return null;
   }, [groupId, isNew]);
+
+  const load = useCallback(async () => {
+    if (isNew || !groupId) return;
+    setLoadError(null);
+    const [groupRes, membersError] = await Promise.all([
+      supabase.from('customer_groups').select(GROUP_SELECT).eq('id', groupId).single(),
+      loadMembers(),
+    ]);
+    if (groupRes.error || membersError) {
+      setLoadError(groupRes.error ? errorMessage(groupRes.error) : membersError);
+      return;
+    }
+    setForm(groupToForm(toGroup(groupRes.data as unknown as CustomerGroup)));
+  }, [groupId, isNew, loadMembers]);
 
   useEffect(() => {
     void load();
@@ -91,14 +103,17 @@ export function GroupPage() {
     setSaving(false);
     if (err) setError(groupSaveError(err));
     else if (!data || data.length === 0) setError('The group wasn\'t saved: only admins can change groups.');
-    else setNotice('Saved.');
+    else {
+      setForm((current) => (current ? { ...current, name: parsed.group.name, notes: parsed.group.notes ?? '' } : current));
+      setNotice('Saved.');
+    }
   }
 
   async function addMember(customer: Customer) {
     setError(null);
     const { error: err } = await supabase.from('customer_group_members').insert({ group_id: groupId, customer_id: customer.id });
     if (err) setError(groupSaveError(err));
-    else await load();
+    else setError(await loadMembers());
   }
 
   async function removeMember(member: Member) {
@@ -110,13 +125,15 @@ export function GroupPage() {
     });
     if (!ok) return;
     setError(null);
-    const { error: err } = await supabase
+    const { data, error: err } = await supabase
       .from('customer_group_members')
       .delete()
       .eq('group_id', groupId)
-      .eq('customer_id', member.id);
+      .eq('customer_id', member.id)
+      .select('customer_id');
     if (err) setError(groupSaveError(err));
-    else await load();
+    else if (!data || data.length === 0) setError(`${customerName(member)} wasn't removed: only admins can change groups.`);
+    else setError(await loadMembers());
   }
 
   if (loadError) return <LoadError message={loadError} onRetry={() => void load()} />;

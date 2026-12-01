@@ -22,6 +22,7 @@ const HEADLINE_CLASSES: Record<JobStatus['status'], string> = {
 // Function answers for this link.
 export function JobStatusPage({ token }: { token: string }) {
   const [result, setResult] = useState<JobStatusResult | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -32,7 +33,7 @@ export function JobStatusPage({ token }: { token: string }) {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, attempt]);
 
   useEffect(() => {
     if (result && 'job' in result) document.title = `Job ${result.job.job_number} · ${result.job.shop_name}`;
@@ -46,6 +47,15 @@ export function JobStatusPage({ token }: { token: string }) {
           <div className="rounded-xl border border-slate-200 bg-white p-6 text-center">
             <h1 className="text-lg font-semibold text-slate-900">{result.notFound ? 'Link not found' : 'Something went wrong'}</h1>
             <p className="mt-2 text-sm text-slate-600">{result.error}</p>
+            {!result.notFound && (
+              <button
+                type="button"
+                onClick={() => setAttempt((n) => n + 1)}
+                className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                Try again
+              </button>
+            )}
           </div>
         )}
         {result && 'job' in result && <JobStatusCard job={result.job} />}

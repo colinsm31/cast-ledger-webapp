@@ -14,8 +14,9 @@ vi.mock('../../lib/supabase', () => ({
     }),
   },
 }));
+const fetchStrings = vi.fn();
 vi.mock('../../lib/paging', () => ({
-  fetchAllRowsResult: async () => ({
+  fetchAllRowsResult: async () => (fetchStrings(), {
     data: [
       { id: 's1', brand: 'Luxilon', name: 'ALU Power', attributes: { gauge: '16L' }, sell_price: 20, is_active: true, categories: { name: 'Strings' } },
       { id: 's2', brand: 'Old', name: 'Gone', attributes: {}, sell_price: 20, is_active: false, categories: { name: 'Strings' } },
@@ -78,6 +79,18 @@ describe('PlayerProfilePanel', () => {
         player_notes: 'Likes it tight',
       },
     ]);
+  });
+
+  it('loads the strings once while editing, not on every keystroke', async () => {
+    fetchStrings.mockClear();
+    render(<PlayerProfilePanel customerId="c1" customer={customer} onSaved={vi.fn()} />);
+    fireEvent.click(screen.getByText('Edit'));
+    await waitFor(() => expect(screen.getAllByText('Luxilon ALU Power 16L').length).toBe(2));
+    for (const tension of ['5', '50', '50.5']) {
+      fireEvent.change(screen.getByLabelText('Crosses tension'), { target: { value: tension } });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchStrings).toHaveBeenCalledTimes(1);
   });
 
   it('says what\'s wrong instead of saving', async () => {

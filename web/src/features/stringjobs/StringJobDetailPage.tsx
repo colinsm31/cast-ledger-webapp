@@ -647,12 +647,15 @@ export function StringJobDetailPage() {
 
       <JobHistory job={job} />
 
-      {status !== 'cancelled' && (
+      {status !== 'cancelled' && settings && (
         <CustomerLinkPanel
+          key={job.id}
           jobId={job.id}
           token={job.status_token}
-          baseUrl={settings?.status_link_base_url ?? null}
-          onTokenChanged={(token) => setJob((current) => (current ? { ...current, status_token: token } : current))}
+          baseUrl={settings.status_link_base_url}
+          onTokenChanged={(token) =>
+            setJob((current) => (current && current.id === job.id ? { ...current, status_token: token } : current))
+          }
         />
       )}
 
