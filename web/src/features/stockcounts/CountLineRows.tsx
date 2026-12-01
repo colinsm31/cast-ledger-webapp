@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFieldScanCatcher } from '../scan/useFieldScanCatcher';
 import { errorMessage } from '../../lib/errors';
 import { parseNumberField } from '../../lib/numberInput';
@@ -21,7 +21,9 @@ function ExtraTag({ line }: { line: StockCountLine }) {
 // (whole or half units) or cleared. Saved when the box loses focus or on
 // Enter, but not when the whole window does (another app or tab): what's
 // typed waits there. A scan made while the box has focus is counted as a
-// scan (onScan), not saved as the number.
+// scan (onScan), not saved as the number. Only a number actually typed is
+// saved: focusing the box and leaving it never writes the number it showed
+// over scans made meanwhile.
 export function CountQtyRow({
   line,
   onSave,
@@ -36,7 +38,11 @@ export function CountQtyRow({
   const label = countedProductLabel(line.products);
   const saved = line.counted_qty == null ? '' : String(Number(line.counted_qty));
   const [text, setText] = useState(saved);
+  // True once something is typed (not on focus): until then scans keep
+  // updating the box, and leaving it saves nothing.
   const [editing, setEditing] = useState(false);
+  // The number the box showed when typing began.
+  const typedFrom = useRef(saved);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const catchScan = useFieldScanCatcher(onScan);
@@ -47,7 +53,7 @@ export function CountQtyRow({
   }, [saved, editing]);
 
   async function commit() {
-    if (text.trim() === saved) {
+    if (!editing || text.trim() === saved) {
       setEditing(false);
       return;
     }
@@ -86,15 +92,26 @@ export function CountQtyRow({
           inputMode="decimal"
           placeholder="Not counted"
           aria-label={`${label} counted`}
-          onFocus={() => setEditing(true)}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            if (!editing) typedFrom.current = saved;
+            setEditing(true);
+            setText(e.target.value);
+          }}
           onBlur={() => {
             // The window lost focus (another app or tab): keep what's typed, unsaved.
             if (!document.hasFocus()) return;
             void commit();
           }}
           onKeyDown={(e) => {
-            if (catchScan(e, text, setText)) return;
+            // A scan's characters are taken back out; if nothing else was
+            // typed, the box goes back to following the saved number.
+            if (
+              catchScan(e, text, (value) => {
+                setText(value);
+                if (value.trim() === typedFrom.current) setEditing(false);
+              })
+            )
+              return;
             if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
           }}
           className="w-24 rounded-lg border border-slate-300 px-2 py-1 text-right text-sm"
