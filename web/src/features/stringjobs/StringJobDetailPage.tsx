@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { withRegisterDrawer } from '../../lib/drawers';
 import { useSettings } from '../../lib/settings';
+import { CustomerLinkPanel } from './CustomerLinkPanel';
 import { RegisterDrawerNotice } from '../drawer/RegisterDrawerNotice';
 import { DayClosedNotice } from '../endofday/DayClosedNotice';
 import { fetchAllRowsResult } from '../../lib/paging';
@@ -645,6 +646,18 @@ export function StringJobDetailPage() {
       )}
 
       <JobHistory job={job} />
+
+      {status !== 'cancelled' && settings && (
+        <CustomerLinkPanel
+          key={job.id}
+          jobId={job.id}
+          token={job.status_token}
+          baseUrl={settings.status_link_base_url}
+          onTokenChanged={(token) =>
+            setJob((current) => (current && current.id === job.id ? { ...current, status_token: token } : current))
+          }
+        />
+      )}
 
       {error && <p className="text-sm text-red-600">{error}</p>}
       {messageNotice?.jobId === job.id && <p className="text-sm text-slate-600">{messageNotice.text}</p>}

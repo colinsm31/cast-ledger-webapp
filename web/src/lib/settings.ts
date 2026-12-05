@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import { errorMessage } from './errors';
 import { hasSubCent } from './money';
 import { browserTimeZone } from './reportPeriod';
+import { STATUS_LINK_BASE_PATTERN } from './jobStatus';
 
 /** The QuickBooks account each daily-summary figure posts to (0101). */
 export const QB_ACCOUNT_FIELDS = [
@@ -51,6 +52,10 @@ export interface Settings extends QbAccounts {
   time_zone: string | null;
   /** Cash can only be taken or given back while the register's drawer is open (0109). */
   cash_needs_drawer: boolean;
+  /** The shop's web address for customer job links (0135); null = links off. */
+  status_link_base_url: string | null;
+  /** Days a job link keeps working after pickup or cancel (0135). */
+  status_link_days: number;
 }
 
 interface SettingsRow extends QbAccounts {
@@ -74,6 +79,8 @@ interface SettingsRow extends QbAccounts {
   ready_sms_body: string;
   time_zone: string | null;
   cash_needs_drawer: boolean;
+  status_link_base_url: string | null;
+  status_link_days: number;
 }
 
 /**
@@ -114,6 +121,8 @@ export async function fetchSettings(): Promise<Settings> {
     ready_sms_body: r.ready_sms_body,
     time_zone: r.time_zone ?? null,
     cash_needs_drawer: r.cash_needs_drawer,
+    status_link_base_url: r.status_link_base_url ?? null,
+    status_link_days: r.status_link_days,
     ...pickQbAccounts(r),
   };
 }
@@ -189,6 +198,8 @@ export interface SettingsForm {
   readySmsBody: string;
   timeZone: string;
   cashNeedsDrawer: boolean;
+  statusLinkBaseUrl: string;
+  statusLinkDays: string;
   qbAccounts: QbAccounts;
 }
 
@@ -237,6 +248,8 @@ export function settingsToForm(settings: Settings): SettingsForm {
     // Until it's set, suggest this browser's zone.
     timeZone: settings.time_zone ?? browserTimeZone(),
     cashNeedsDrawer: settings.cash_needs_drawer,
+    statusLinkBaseUrl: settings.status_link_base_url ?? '',
+    statusLinkDays: String(settings.status_link_days),
     qbAccounts: pickQbAccounts(settings),
   };
 }
@@ -303,6 +316,15 @@ export function parseSettingsForm(form: SettingsForm): { settings: Settings } | 
   const timeZone = form.timeZone.trim();
   if (!timeZone) return { error: 'Shop time zone: choose the time zone the shop is in.' };
 
+  const statusLinkBaseUrl = form.statusLinkBaseUrl.trim();
+  if (statusLinkBaseUrl && (!STATUS_LINK_BASE_PATTERN.test(statusLinkBaseUrl) || statusLinkBaseUrl.length > 200)) {
+    return { error: 'Shop web address: enter the address staff use for AceStock, like https://shop.example.com (or leave it empty).' };
+  }
+  const statusLinkDays = form.statusLinkDays.trim();
+  if (!WHOLE_NUMBER.test(statusLinkDays) || Number(statusLinkDays) < 1 || Number(statusLinkDays) > 365) {
+    return { error: 'Job links work for: enter whole days from 1 to 365.' };
+  }
+
   const qbAccounts = {} as QbAccounts;
   for (const { key, label } of QB_ACCOUNT_FIELDS) {
     const name = form.qbAccounts[key].trim();
@@ -333,6 +355,8 @@ export function parseSettingsForm(form: SettingsForm): { settings: Settings } | 
       ready_sms_body: form.readySmsBody.trim(),
       time_zone: timeZone,
       cash_needs_drawer: form.cashNeedsDrawer,
+      status_link_base_url: statusLinkBaseUrl || null,
+      status_link_days: Number(statusLinkDays),
       ...qbAccounts,
     },
   };

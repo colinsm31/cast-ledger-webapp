@@ -37,7 +37,7 @@ import {
   isPriceChanged,
   PRICE_REASON_LOOKUP_KIND,
 } from '../../lib/priceOverride';
-import { hasSubCent, SUB_CENT_MESSAGE } from '../../lib/money';
+import { formatMoney, hasSubCent, SUB_CENT_MESSAGE } from '../../lib/money';
 import { PickOrAdd } from '../lookups/PickOrAdd';
 import { saleMethodsFor } from '../../lib/paymentMethods';
 import { useDialog } from '../../components/Dialog';
@@ -61,6 +61,8 @@ import type { SaleDeliveryWarning } from './SaleDetailPage';
 import { decideJobLine, ownerWarnings, type TicketJob } from './ticketJobs';
 import { fetchTicketJob, fetchUnpaidOpenJobs } from './ticketJobQueries';
 import { InactiveBadge } from '../../components/ActiveStatus';
+import { fetchCustomerGroups, type CustomerGroup } from '../../lib/customerGroups';
+import { applyGroupPrices, type GroupPricedFields } from '../../lib/groupPricing';
 
 const NEW_SALE_PATH = '/sales/new';
 
@@ -85,6 +87,10 @@ interface CartLine {
   // The line's discount box (see lib/discounts).
   discount?: string;
   qty: number;
+  // A string job's labour charge, for a group's labour price (0138).
+  laborPrice?: number | null;
+  // The cashier took the customer's group price off this line.
+  noGroupPrice?: boolean;
 }
 
 function productLabel(p: ScannedProduct): string {
@@ -146,7 +152,47 @@ export function NewSalePage() {
   const gcBusyRef = useRef(false);
   // The ticket customer's unpaid open string jobs, offered as one-tap lines.
   const [customerJobs, setCustomerJobs] = useState<TicketJob[]>([]);
+  // The ticket customer's active coach, team and club groups (0138), kept
+  // with whose they are, so a customer switch never prices lines with the
+  // previous customer's groups (0139).
+  const [groupsLoaded, setGroupsLoaded] = useState<{ customerId: string; groups: CustomerGroup[] } | null>(null);
+  const [groupsError, setGroupsError] = useState<string | null>(null);
+  const [groupsAttempt, setGroupsAttempt] = useState(0);
   const scanRef = useRef<HTMLInputElement>(null);
+  const customerId = customer?.id ?? null;
+  const customerGroups = useMemo(
+    () => (customerId && groupsLoaded?.customerId === customerId ? groupsLoaded.groups : []),
+    [customerId, groupsLoaded],
+  );
+  // Payment and Hold wait for the customer's group prices (0139).
+  const groupsLoading = customerId != null && groupsLoaded?.customerId !== customerId && groupsError == null;
+  const previousCustomerId = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    // A different customer starts with every group price on again.
+    if (previousCustomerId.current !== undefined && previousCustomerId.current !== customerId) {
+      setLines((prev) => (prev.some((l) => l.noGroupPrice) ? prev.map((l) => ({ ...l, noGroupPrice: false })) : prev));
+    }
+    previousCustomerId.current = customerId;
+  }, [customerId]);
+
+  useEffect(() => {
+    setGroupsError(null);
+    if (!customerId) return;
+    let active = true;
+    fetchCustomerGroups(customerId).then(
+      (groups) => {
+        if (active) setGroupsLoaded({ customerId, groups: groups.filter((group) => group.is_active) });
+      },
+      (err: unknown) => {
+        if (!active) return;
+        setGroupsError(`Couldn't load the customer's group prices, so none are applied: ${errorMessage(err)}`);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [customerId, groupsAttempt]);
 
   const focusScan = () => scanRef.current?.focus();
   useEffect(() => {
@@ -184,6 +230,7 @@ export function NewSalePage() {
       label: `Stringing — ${job.racketLabel}`,
       price: String(job.price ?? 0),
       listPrice: job.price ?? null,
+      laborPrice: job.laborPrice ?? null,
       qty: 1,
       racketLabel: job.racketLabel,
       ownerCustomerId: job.owner?.id,
@@ -572,14 +619,17 @@ export function NewSalePage() {
   const taxStringing = settings?.tax_stringing ?? false;
   // Discounts come off each item first (see lib/discounts); totals and tax
   // are worked out on what each item finally costs.
-  const discounted = useMemo(() => applyDiscounts(lines, ticketDiscount), [lines, ticketDiscount]);
+  // The customer's coach, team or club prices (0138): each line gets its best
+  // group price unless the cashier took it off.
+  const pricedLines = useMemo(() => applyGroupPrices(lines, customerGroups), [lines, customerGroups]);
+  const discounted = useMemo(() => applyDiscounts(pricedLines, ticketDiscount), [pricedLines, ticketDiscount]);
   const { subtotal, tax, total } = useMemo(
     () =>
       computeSaleTotals(
-        lines.map((line, index) => ({ ...line, price: discounted.lines[index].price })),
+        pricedLines.map((line, index) => ({ ...line, price: discounted.lines[index].price })),
         { taxRate, taxStringing },
       ),
-    [lines, discounted, taxRate, taxStringing],
+    [pricedLines, discounted, taxRate, taxStringing],
   );
 
   async function openPayment(approval: string | null = approvalId) {
@@ -592,6 +642,10 @@ export function NewSalePage() {
       setError('Scan at least one item.');
       return;
     }
+    if (groupsLoading) {
+      setError("The customer's group prices are still loading.");
+      return;
+    }
     for (const l of lines) {
       if (Number(l.price) < 0 || Number.isNaN(Number(l.price))) {
         setError(`Enter a valid price for ${l.label}.`);
@@ -602,7 +656,7 @@ export function NewSalePage() {
         return;
       }
     }
-    const discountErrors = discountProblems(lines, { discount: ticketDiscount });
+    const discountErrors = discountProblems(pricedLines, { discount: ticketDiscount });
     if (discountErrors.length > 0) {
       setError(discountErrors.join('\n'));
       return;
@@ -613,7 +667,7 @@ export function NewSalePage() {
     setQuoting(true);
     let fresh: SaleQuote;
     try {
-      fresh = await fetchSaleQuote(lines, customer?.id ?? null, quoteOptions(approval));
+      fresh = await fetchSaleQuote(pricedLines, customer?.id ?? null, quoteOptions(approval));
     } catch (err) {
       setError(`Couldn't check the total with the server: ${errorMessage(err)}`);
       return;
@@ -660,7 +714,7 @@ export function NewSalePage() {
   // quote: get a fresh one and start the payment again at the new amount.
   async function requote() {
     try {
-      const fresh = await fetchSaleQuote(lines, customer?.id ?? null, quoteOptions());
+      const fresh = await fetchSaleQuote(pricedLines, customer?.id ?? null, quoteOptions());
       setQuote(fresh);
       setQuoteNotice(
         `The total changed while payment was being taken: it's now $${fresh.total.toFixed(2)}. Take payment again.`,
@@ -774,7 +828,7 @@ export function NewSalePage() {
     setSaving(true);
     setError(null);
     const { data, error: err } = await withRegisterDrawer(supabase.rpc('record_sale', {
-      ...saleQuoteArgs(lines, customer?.id ?? null, quoteOptions()),
+      ...saleQuoteArgs(pricedLines, customer?.id ?? null, quoteOptions()),
       p_payments: tenders.map((t) => ({
         method: t.method,
         amount: t.amount,
@@ -958,7 +1012,7 @@ export function NewSalePage() {
           <p className="p-6 text-center text-sm text-slate-500">Scan an item to add it to the ticket.</p>
         ) : (
           <ul className="divide-y divide-slate-100">
-            {lines.map((l, index) => (
+            {pricedLines.map((l, index) => (
               <li key={l.key} className="flex items-center gap-3 p-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-slate-900">{l.label}</p>
@@ -985,6 +1039,11 @@ export function NewSalePage() {
                       />
                     </div>
                   )}
+                  <GroupPriceTag
+                    line={l}
+                    onRemove={() => updateLine(l.key, { noGroupPrice: true })}
+                    onRestore={() => updateLine(l.key, { noGroupPrice: false })}
+                  />
                   {!l.giftCardId && (
                     <LineDiscount
                       open={discountOpenKeys.has(l.key)}
@@ -1093,6 +1152,15 @@ export function NewSalePage() {
         </p>
       ))}
 
+      {groupsError && (
+        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          ⚠ {groupsError}{' '}
+          <button type="button" onClick={() => setGroupsAttempt((n) => n + 1)} className="font-medium underline">
+            Try again
+          </button>
+        </p>
+      )}
+
       {priceNotice && (
         <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           ⚠ {priceNotice}
@@ -1125,14 +1193,14 @@ export function NewSalePage() {
       <div className="flex gap-2">
         <button
           onClick={() => void openPayment()}
-          disabled={lines.length === 0 || !settings || quoting}
+          disabled={lines.length === 0 || !settings || quoting || groupsLoading}
           className="flex-1 rounded-lg bg-green-600 px-4 py-3 text-base font-semibold text-white hover:bg-green-700 disabled:opacity-50"
         >
-          {quoting ? 'Checking…' : `Payment Type · $${total.toFixed(2)}`}
+          {quoting ? 'Checking…' : groupsLoading ? 'Loading group prices…' : `Payment Type · $${total.toFixed(2)}`}
         </button>
         <button
           onClick={() => setHoldName(defaultHoldName(customer))}
-          disabled={lines.length === 0}
+          disabled={lines.length === 0 || groupsLoading}
           className="rounded-lg border border-slate-300 px-4 py-3 text-base font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           Hold
@@ -1171,6 +1239,51 @@ export function NewSalePage() {
       )}
     </div>
   );
+}
+
+// A line's group price (0138): which group it's from and what it takes off,
+// with a link to take it off (or put it back).
+function GroupPriceTag({
+  line,
+  onRemove,
+  onRestore,
+}: {
+  line: GroupPricedFields;
+  onRemove: () => void;
+  onRestore: () => void;
+}) {
+  if (line.groupId && line.groupDiscountEachCents != null) {
+    return (
+      <p className="mt-1 text-xs text-green-700">
+        <span className="rounded-full bg-green-100 px-2 py-0.5 font-semibold">Group price</span>{' '}
+        {line.groupName}: −{formatMoney(fromCents(line.groupDiscountEachCents))} each ·{' '}
+        <button type="button" onClick={onRemove} className="text-slate-500 hover:underline">
+          take off
+        </button>
+        {line.typedDiscountSetAside && (
+          <span className="block text-slate-500">The group price takes more off, so it's used instead of the discount typed.</span>
+        )}
+      </p>
+    );
+  }
+  if (line.typedDiscountWins && line.groupPriceAvailable) {
+    return (
+      <p className="mt-1 text-xs text-slate-500">
+        The discount typed takes more off than {line.groupPriceAvailable.groupName}'s group price (−
+        {formatMoney(fromCents(line.groupPriceAvailable.eachCents))} each), so it's used instead.
+      </p>
+    );
+  }
+  if (line.groupPriceAvailable) {
+    return (
+      <p className="mt-1 text-xs text-slate-500">
+        <button type="button" onClick={onRestore} className="text-blue-600 hover:underline">
+          Use the group price ({line.groupPriceAvailable.groupName}, −{formatMoney(fromCents(line.groupPriceAvailable.eachCents))} each)
+        </button>
+      </p>
+    );
+  }
+  return null;
 }
 
 // A line's discount: a link that opens the box, what the number means, and

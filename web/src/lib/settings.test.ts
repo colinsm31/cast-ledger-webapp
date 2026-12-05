@@ -37,6 +37,8 @@ const saved: Settings = {
   qb_stringing_account: 'Stringing Income',
   time_zone: 'America/Chicago',
   cash_needs_drawer: true,
+  status_link_base_url: 'https://shop.example.com',
+  status_link_days: 30,
 };
 
 function form(changes: Partial<SettingsForm>): SettingsForm {
@@ -133,6 +135,26 @@ describe('parseSettingsForm', () => {
       error: 'Base labor charge: use at most 2 decimal places.',
     });
     expect(parseSettingsForm(form({ stringingLabor: '0' }))).toHaveProperty('settings.stringing_labor', 0);
+  });
+
+  it('takes the shop\'s web address for job links, or none', () => {
+    expect(parseSettingsForm(form({ statusLinkBaseUrl: '  ' }))).toHaveProperty('settings.status_link_base_url', null);
+    expect(parseSettingsForm(form({ statusLinkBaseUrl: ' http://localhost:5174 ' }))).toHaveProperty(
+      'settings.status_link_base_url',
+      'http://localhost:5174',
+    );
+    for (const statusLinkBaseUrl of ['shop.example.com', 'ftp://shop.example.com', 'https://shop example.com', 'https://a.com/?x=1', `https://${'a'.repeat(200)}.com`]) {
+      expect(parseSettingsForm(form({ statusLinkBaseUrl }))).toEqual({
+        error: 'Shop web address: enter the address staff use for AceStock, like https://shop.example.com (or leave it empty).',
+      });
+    }
+  });
+
+  it('keeps job links working 1 to 365 whole days after pickup', () => {
+    for (const statusLinkDays of ['0', '366', '1.5', '']) {
+      expect(parseSettingsForm(form({ statusLinkDays }))).toEqual({ error: 'Job links work for: enter whole days from 1 to 365.' });
+    }
+    expect(parseSettingsForm(form({ statusLinkDays: ' 14 ' }))).toHaveProperty('settings.status_link_days', 14);
   });
 
   it('needs each ready template, within its limit', () => {

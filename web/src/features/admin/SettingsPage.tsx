@@ -207,11 +207,43 @@ export function SettingsPage() {
         <p className="text-xs text-slate-400">Printed on every receipt. Leave a line empty to leave it off.</p>
       </section>
 
+      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+        <h2 className="text-sm font-semibold text-slate-700">Customer job links</h2>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-slate-500">Shop web address</span>
+          <input
+            value={form.statusLinkBaseUrl}
+            onChange={(e) => update({ statusLinkBaseUrl: e.target.value })}
+            inputMode="url"
+            className={inputClass}
+            placeholder="(links off)"
+          />
+        </label>
+        {!form.statusLinkBaseUrl.trim() && (
+          <button
+            type="button"
+            onClick={() => update({ statusLinkBaseUrl: window.location.origin })}
+            className="text-xs font-medium text-blue-600 hover:underline"
+          >
+            Use this site ({window.location.origin})
+          </button>
+        )}
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-slate-500">Links work for (days after pickup)</span>
+          <input value={form.statusLinkDays} onChange={(e) => update({ statusLinkDays: e.target.value })} inputMode="numeric" className={inputClass} placeholder="30" />
+        </label>
+        <p className="text-xs text-slate-400">
+          The ready message's {'{status_link}'} opens a page where the customer sees their job, setup and balance, without
+          signing in. Leave the address empty to turn links off.
+        </p>
+      </section>
+
       <ReadyTemplateFields
         subject={form.readyEmailSubject}
         emailBody={form.readyEmailBody}
         smsBody={form.readySmsBody}
         shopName={form.shopName}
+        linksOn={form.statusLinkBaseUrl.trim() !== ''}
         onChange={update}
       />
 

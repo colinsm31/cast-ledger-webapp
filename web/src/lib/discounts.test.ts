@@ -188,3 +188,18 @@ describe('savedDiscountNote', () => {
     expect(savedDiscountNote({ ...saved, price_before_discount: null })).toBeNull();
   });
 });
+
+describe('applyDiscounts with a group price (0138)', () => {
+  it('uses the group price in place of the discount box, then the ticket discount on top', () => {
+    const result = applyDiscounts(
+      [
+        { qty: 2, price: '20', groupDiscountEachCents: 200, discount: '0.5' },
+        { qty: 1, price: '10' },
+      ],
+      '0.1',
+    );
+    expect(result.lines.map((line) => line.price)).toEqual(['16.20', '9.00']);
+    expect(result.lines[0].lineDiscountEachCents).toBe(200);
+    expect(result.discountCents).toBe(2 * (200 + 180) + 100);
+  });
+});

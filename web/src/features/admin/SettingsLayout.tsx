@@ -5,7 +5,7 @@ const tabClass = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'
   }`;
 
-// Wraps the admin section (settings, categories, users) with a shared sub-nav.
+// Wraps the admin section (settings, categories, users, groups) with a shared sub-nav.
 export function SettingsLayout() {
   return (
     <div className="space-y-6">
@@ -18,6 +18,9 @@ export function SettingsLayout() {
         </NavLink>
         <NavLink to="/users" className={tabClass}>
           Users
+        </NavLink>
+        <NavLink to="/groups" className={tabClass}>
+          Groups
         </NavLink>
       </div>
       <Outlet />

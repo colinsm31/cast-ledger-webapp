@@ -5,18 +5,20 @@ import type { TicketJob } from './ticketJobs';
 interface TicketJobRow {
   id: string;
   price: number | null;
+  labor_price: number | string | null;
   status: StringJobStatus;
   paid_sale_id: string | null;
   customer_rackets: { brand: string | null; model: string; customers: Customer | null } | null;
 }
 
-const TICKET_JOB_SELECT = 'id, price, status, paid_sale_id, customer_rackets!inner ( brand, model, customer_id, customers ( * ) )';
+const TICKET_JOB_SELECT = 'id, price, labor_price, status, paid_sale_id, customer_rackets!inner ( brand, model, customer_id, customers ( * ) )';
 
 function toTicketJob(row: TicketJobRow): TicketJob {
   const racket = row.customer_rackets;
   return {
     id: row.id,
     price: row.price,
+    laborPrice: row.labor_price != null ? Number(row.labor_price) : null,
     status: row.status,
     paidSaleId: row.paid_sale_id,
     racketLabel: racket ? `${racket.brand ? `${racket.brand} ` : ''}${racket.model}` : 'racquet',
