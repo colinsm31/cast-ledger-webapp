@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useMatch } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { SignInPage } from './auth/SignInPage';
 import { PendingApprovalPage } from './auth/PendingApprovalPage';
@@ -48,6 +48,9 @@ import { StockCountsPage } from './features/stockcounts/StockCountsPage';
 import { StartStockCountPage } from './features/stockcounts/StartStockCountPage';
 import { StockCountPage } from './features/stockcounts/StockCountPage';
 import { ReviewStockCountPage } from './features/stockcounts/ReviewStockCountPage';
+import { JobStatusPage } from './features/status/JobStatusPage';
+import { GroupsPage } from './features/groups/GroupsPage';
+import { GroupPage } from './features/groups/GroupPage';
 
 function SetupNeeded() {
   return (
@@ -135,6 +138,8 @@ function Gate() {
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/categories/:categoryId" element={<CategoryDetailPage />} />
           <Route path="/users" element={<UsersPage />} />
+          <Route path="/groups" element={<GroupsPage />} />
+          <Route path="/groups/:groupId" element={<GroupPage />} />
         </Route>
         <Route path="/customers" element={<CustomersListPage />} />
         <Route path="/customers/new" element={<CreateCustomerPage />} />
@@ -154,13 +159,23 @@ export default function App() {
   if (!isSupabaseConfigured) return <SetupNeeded />;
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <DialogProvider>
-          <BackProvider>
-            <Gate />
-          </BackProvider>
-        </DialogProvider>
-      </AuthProvider>
+      <Root />
     </BrowserRouter>
+  );
+}
+
+// A customer's job status link (0135) opens without signing in, and without
+// loading the staff app's session at all.
+function Root() {
+  const statusLink = useMatch('/status/:token');
+  if (statusLink?.params.token) return <JobStatusPage token={statusLink.params.token} />;
+  return (
+    <AuthProvider>
+      <DialogProvider>
+        <BackProvider>
+          <Gate />
+        </BackProvider>
+      </DialogProvider>
+    </AuthProvider>
   );
 }

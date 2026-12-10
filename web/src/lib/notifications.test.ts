@@ -23,6 +23,7 @@ const {
   fetchNotifications,
   notificationKindLabel,
   notificationStatusLabel,
+  readyTemplate,
   renderTemplate,
   resendNotification,
   SAMPLE_READY_VALUES,
@@ -38,6 +39,17 @@ describe('renderTemplate (matches render_template)', () => {
     expect(renderTemplate('{racquet} at {shop_name} ({job_number})', SAMPLE_READY_VALUES)).toBe(
       'Wilson Blade 98 at Ace Racquets (J1042)',
     );
+  });
+});
+
+describe('readyTemplate (matches ready_template)', () => {
+  it('keeps the template while there\'s a link', () => {
+    expect(readyTemplate('Hi\nSee {status_link}', 'https://x')).toBe('Hi\nSee {status_link}');
+  });
+  it('leaves out each line with the link while links are off', () => {
+    expect(readyTemplate('Hi\nJob status: {status_link}\nBye', null)).toBe('Hi\nBye');
+    expect(readyTemplate('Hi\nA {status_link}\nB {status_link}', null)).toBe('Hi\n');
+    expect(readyTemplate('Just {status_link}', null)).toBe('');
   });
 });
 

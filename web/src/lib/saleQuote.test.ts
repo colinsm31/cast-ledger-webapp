@@ -87,6 +87,23 @@ describe('toSaleLinePayload discounts', () => {
   });
 });
 
+describe('toSaleLinePayload group prices (0138)', () => {
+  it('sends the group and no discount: the server works it out', () => {
+    expect(toSaleLinePayload({ productId: 'p1', qty: 1, price: '20', discount: '0.1', groupId: 'g1' })).toEqual({
+      product_id: 'p1',
+      qty: 1,
+      unit_price: 20,
+      group_id: 'g1',
+    });
+    expect(toSaleLinePayload({ stringJobId: 'j1', qty: 1, price: '45', groupId: 'g1' })).toEqual({
+      string_job_id: 'j1',
+      qty: 1,
+      unit_price: 45,
+      group_id: 'g1',
+    });
+  });
+});
+
 describe('toSaleLinePayload list price shown', () => {
   it('sends the list price the register showed, so a moved price is caught (0105)', () => {
     expect(toSaleLinePayload({ productId: 'p1', qty: 1, price: '18', listPrice: 20 })).toEqual({

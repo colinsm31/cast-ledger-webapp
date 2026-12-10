@@ -44,4 +44,12 @@ describe('LastSetupPanel', () => {
     const { container } = render(<LastSetupPanel setups={[]} onUse={vi.fn()} />);
     expect(container.innerHTML).toBe('');
   });
+  it('shows the player\'s preferred setup without a date', () => {
+    const onUse = vi.fn();
+    render(<LastSetupPanel setups={[{ key: 'preferred', label: 'Preferred setup (player profile)', job: { ...job, entered_at: null } }]} onUse={onUse} />);
+    expect(screen.getByText('Preferred or last setup')).toBeTruthy();
+    expect(screen.getByText('Preferred setup (player profile)')).toBeTruthy();
+    fireEvent.click(screen.getByText('Use this'));
+    expect(onUse).toHaveBeenCalledWith({ ...job, entered_at: null });
+  });
 });

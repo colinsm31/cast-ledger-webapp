@@ -222,6 +222,13 @@ export interface Customer extends Deactivation {
   /** They agreed to be emailed / texted when their stringing is ready (0085). */
   email_opt_in: boolean;
   sms_opt_in: boolean;
+  /** Player profile (0136): preferred setup, level and notes. */
+  preferred_main_product_id: string | null;
+  preferred_main_tension: number | null;
+  preferred_cross_product_id: string | null;
+  preferred_cross_tension: number | null;
+  play_level: string | null;
+  player_notes: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -301,6 +308,8 @@ export interface StringJob {
   assigned_to: string | null;
   // The job's number, printed on its tag as J<number> (0066).
   job_number: number;
+  // The secret in the customer's job status link (0135).
+  status_token: string;
   // The customer brought this side's string (0065): no catalog product.
   main_customer_supplied: boolean;
   cross_customer_supplied: boolean;

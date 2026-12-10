@@ -78,6 +78,8 @@ export interface DiscountableLine {
   giftCardId?: string;
   /** The line's discount box, as typed. */
   discount?: string;
+  /** A group price (0138): what it takes off each item, in place of the discount box. */
+  groupDiscountEachCents?: number;
 }
 
 export interface DiscountedLine {
@@ -115,7 +117,11 @@ export function applyDiscounts(lines: DiscountableLine[], ticketDiscountText?: s
   });
   try {
     const lineEach = lines.map((line) =>
-      line.giftCardId ? 0 : discountEachCents(toCents(line.price), discountValue(line.discount)),
+      line.giftCardId
+        ? 0
+        : line.groupDiscountEachCents != null
+          ? line.groupDiscountEachCents
+          : discountEachCents(toCents(line.price), discountValue(line.discount)),
     );
     const afterLineCents = lines.reduce(
       (sum, line, index) => (line.giftCardId ? sum : sum + line.qty * (toCents(line.price) - lineEach[index])),

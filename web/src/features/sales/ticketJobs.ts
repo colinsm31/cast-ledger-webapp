@@ -5,6 +5,8 @@ import { customerName } from '../../types/domain';
 export interface TicketJob {
   id: string;
   price: number | null;
+  /** The job's labour charge (for a group's labour price, 0138). */
+  laborPrice?: number | null;
   status: StringJobStatus;
   paidSaleId: string | null;
   racketLabel: string;

@@ -25,6 +25,8 @@ export interface SaleLineInput {
    * sale is refused if the catalog price has moved since (0105).
    */
   listPrice?: number | null;
+  /** The group whose price the line gets (0138); the server works out the discount. */
+  groupId?: string;
 }
 
 /** The whole ticket's discount box, as typed. */
@@ -44,7 +46,7 @@ export type SaleLinePayload = (
   | { string_job_id: string; qty: number; unit_price: number }
   | { gift_card_id: string; qty: number; unit_price: number }
   | { product_id: string | undefined; product_unit_id?: string; qty: number; unit_price: number }
-) & { price_reason?: string; discount?: number; list_price?: number };
+) & { price_reason?: string; discount?: number; list_price?: number; group_id?: string };
 
 export interface QuoteProblem {
   /** 0-based position of the line on the ticket; null for the whole ticket (its discount, the staff limit). */
@@ -84,10 +86,12 @@ interface QuoteRow {
 export function toSaleLinePayload(line: SaleLineInput): SaleLinePayload {
   const unit_price = Number(line.price) || 0;
   const priceReason = priceReasonOf(line);
-  const discount = discountValue(line.discount);
+  // A group price replaces the line's own discount (the server refuses both).
+  const discount = line.groupId ? null : discountValue(line.discount);
   const reason = {
     ...(priceReason ? { price_reason: priceReason } : {}),
     ...(discount != null ? { discount } : {}),
+    ...(line.groupId ? { group_id: line.groupId } : {}),
     ...(typeof line.listPrice === 'number' ? { list_price: line.listPrice } : {}),
   };
   if (line.stringJobId) return { string_job_id: line.stringJobId, qty: line.qty, unit_price, ...reason };

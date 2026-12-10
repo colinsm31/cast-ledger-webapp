@@ -1,6 +1,7 @@
 import type { SettingsForm } from '../../lib/settings';
 import {
   READY_PLACEHOLDERS,
+  readyTemplate,
   renderTemplate,
   SAMPLE_READY_VALUES,
   smsSegments,
@@ -17,17 +18,22 @@ export function ReadyTemplateFields({
   emailBody,
   smsBody,
   shopName,
+  linksOn,
   onChange,
 }: {
   subject: string;
   emailBody: string;
   smsBody: string;
   shopName: string;
+  /** Whether the shop's web address is set, so {status_link} is filled. */
+  linksOn: boolean;
   onChange: (changes: Partial<SettingsForm>) => void;
 }) {
   const values = { ...SAMPLE_READY_VALUES, shop_name: shopName.trim() || 'the shop' };
+  const link = linksOn ? values.status_link : null;
+  const preview = (template: string) => renderTemplate(readyTemplate(template, link), values);
   const unknown = unknownPlaceholders(`${subject} ${emailBody} ${smsBody}`);
-  const previewText = renderTemplate(smsBody, values);
+  const previewText = preview(smsBody);
   const segments = smsSegments(previewText);
 
   return (
@@ -36,6 +42,7 @@ export function ReadyTemplateFields({
       <p className="text-xs text-slate-400">
         Sent when a string job is marked complete, to customers who opted in. You can use{' '}
         {READY_PLACEHOLDERS.map((name) => `{${name}}`).join(', ')}.
+        {!linksOn && ' Customer job links are off, so a line with {status_link} is left out.'}
       </p>
       <label className="block space-y-1">
         <span className="text-xs font-medium text-slate-500">Email subject</span>
@@ -57,9 +64,9 @@ export function ReadyTemplateFields({
       <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
         <p className="font-semibold text-slate-700">Preview</p>
         <p>
-          <span className="font-medium">Subject:</span> {renderTemplate(subject, values)}
+          <span className="font-medium">Subject:</span> {preview(subject)}
         </p>
-        <p className="whitespace-pre-line">{renderTemplate(emailBody, values)}</p>
+        <p className="whitespace-pre-line">{preview(emailBody)}</p>
         <p className="border-t border-slate-200 pt-1">
           <span className="font-medium">Text:</span> {previewText}{' '}
           <span className="text-slate-400">
