@@ -51,6 +51,7 @@ import { ReviewStockCountPage } from './features/stockcounts/ReviewStockCountPag
 import { JobStatusPage } from './features/status/JobStatusPage';
 import { GroupsPage } from './features/groups/GroupsPage';
 import { GroupPage } from './features/groups/GroupPage';
+import { SetupPage } from './features/setup/SetupPage';
 
 function SetupNeeded() {
   return (
@@ -134,6 +135,7 @@ function Gate() {
         <Route path="/vendors/new" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
         <Route path="/vendors/:vendorId" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
         <Route element={<RequireAdmin><SettingsLayout /></RequireAdmin>}>
+          <Route path="/setup" element={<SetupPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/categories/:categoryId" element={<CategoryDetailPage />} />

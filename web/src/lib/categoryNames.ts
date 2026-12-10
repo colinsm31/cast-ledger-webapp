@@ -18,3 +18,10 @@ export async function fetchCategoryNames(): Promise<Record<string, string>> {
   for (const category of await fetchCategoryOptions()) names[category.id] = category.name;
   return names;
 }
+
+/** A refused category delete in plain words. */
+export function categoryDeleteError(message: string): string {
+  return message.toLowerCase().includes('foreign key') || message.includes('23503')
+    ? "This category has products, so it can't be deleted. Move them to another category first, or rename it."
+    : message;
+}

@@ -39,6 +39,8 @@ const saved: Settings = {
   cash_needs_drawer: true,
   status_link_base_url: 'https://shop.example.com',
   status_link_days: 30,
+  setup_finished_at: null,
+  setup_checked_steps: [],
 };
 
 function form(changes: Partial<SettingsForm>): SettingsForm {
@@ -46,8 +48,9 @@ function form(changes: Partial<SettingsForm>): SettingsForm {
 }
 
 describe('parseSettingsForm', () => {
-  it('round-trips saved settings', () => {
-    expect(parseSettingsForm(settingsToForm(saved))).toEqual({ settings: saved });
+  it('round-trips saved settings, leaving the setup checklist\'s own fields alone', () => {
+    const { setup_finished_at: _finished, setup_checked_steps: _checked, ...formValues } = saved;
+    expect(parseSettingsForm(settingsToForm(saved))).toEqual({ settings: formValues });
   });
 
   it('suggests the browser\'s time zone until one is set, and needs one to save', () => {

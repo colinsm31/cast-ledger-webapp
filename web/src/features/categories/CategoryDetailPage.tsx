@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import type { AttributeDef, AttributeValueType, Category } from '../../types/domain';
 import { errorMessage } from '../../lib/errors';
 import { Spinner } from '../../components/Spinner';
 import { useBack } from '../../app/BackContext';
+import { useDialog } from '../../components/Dialog';
+import { categoryDeleteError } from '../../lib/categoryNames';
 import {
   duplicateEnumValue,
   enumValueChanges,
@@ -33,6 +35,8 @@ function enumList(def: AttributeDef): string[] {
 export function CategoryDetailPage() {
   const { categoryId } = useParams<{ categoryId: string }>();
   useBack('/categories');
+  const navigate = useNavigate();
+  const { confirm } = useDialog();
   const [category, setCategory] = useState<Category | null>(null);
   const [attributes, setAttributes] = useState<AttributeDef[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +80,26 @@ export function CategoryDetailPage() {
       return;
     }
     await load();
+  }
+
+  // Only a category no product uses can go (products refuse to lose theirs);
+  // its attributes go with it. Mostly for starter categories a shop won't use.
+  async function deleteCategory() {
+    if (!category) return;
+    const ok = await confirm({
+      title: `Delete ${category.name}?`,
+      message: 'The category and its attributes are removed. A category that has products can\'t be deleted.',
+      confirmLabel: 'Delete category',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setError(null);
+    const { error: err } = await supabase.from('categories').delete().eq('id', category.id);
+    if (err) {
+      setError(categoryDeleteError(errorMessage(err)));
+      return;
+    }
+    navigate('/categories');
   }
 
   function startRename() {
@@ -133,6 +157,9 @@ export function CategoryDetailPage() {
             <h1 className="text-xl font-bold text-slate-900">{category.name}</h1>
             <button onClick={startRename} className="text-xs text-blue-600 hover:underline">
               Rename
+            </button>
+            <button onClick={() => void deleteCategory()} className="text-xs text-red-600 hover:underline">
+              Delete
             </button>
           </div>
         )}
