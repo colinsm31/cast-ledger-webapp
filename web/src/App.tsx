@@ -52,6 +52,7 @@ import { JobStatusPage } from './features/status/JobStatusPage';
 import { GroupsPage } from './features/groups/GroupsPage';
 import { GroupPage } from './features/groups/GroupPage';
 import { SetupPage } from './features/setup/SetupPage';
+import { ImportPage } from './features/import/ImportPage';
 
 function SetupNeeded() {
   return (
@@ -142,6 +143,7 @@ function Gate() {
           <Route path="/users" element={<UsersPage />} />
           <Route path="/groups" element={<GroupsPage />} />
           <Route path="/groups/:groupId" element={<GroupPage />} />
+          <Route path="/import" element={<ImportPage />} />
         </Route>
         <Route path="/customers" element={<CustomersListPage />} />
         <Route path="/customers/new" element={<CreateCustomerPage />} />
