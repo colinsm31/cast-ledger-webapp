@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const inserts: { table: string; rows: unknown }[] = [];
+const updates: unknown[] = [];
+let updatedRows: unknown[] = [];
 const rpc = vi.fn(async (_name: string, _args: unknown) => ({ data: { new: 2, update: 0, skip: 0, error: 0 }, error: null }));
 let categoryRows: unknown[] = [];
 vi.mock('./supabase', () => ({
@@ -11,12 +13,17 @@ vi.mock('./supabase', () => ({
         return { error: null };
       },
       select: () => ({ order: () => ({ order: async () => ({ data: categoryRows, error: null }) }) }),
+      update: (changes: unknown) => {
+        updates.push(changes);
+        const chain = { eq: () => chain, select: async () => ({ data: updatedRows, error: null }) };
+        return chain;
+      },
     }),
     rpc: (name: string, args: unknown) => rpc(name, args),
   },
 }));
 
-const { IMPORT_CHUNK_SIZE, fetchImportCategories, importBatchLabel, stageImport, summaryText } = await import('./imports');
+const { IMPORT_CHUNK_SIZE, fetchImportCategories, importBatchLabel, saveMapping, stageImport, summaryText } = await import('./imports');
 
 describe('stageImport', () => {
   it('adds the batch, sends rows in pieces, then checks them', async () => {
@@ -31,6 +38,22 @@ describe('stageImport', () => {
     expect((inserts[2].rows as { row_no: number; kind: string }[])[2]).toMatchObject({ row_no: IMPORT_CHUNK_SIZE + 3, kind: 'product' });
     expect(rpc).toHaveBeenCalledWith('preview_import', { p_batch_id: result.batchId });
     expect(result.summary.new).toBe(2);
+  });
+});
+
+describe('saveMapping', () => {
+  const mapping = { kind: 'product' } as never;
+  it('updates choices already saved for the layout', async () => {
+    inserts.length = 0;
+    updatedRows = [{ id: 'm1' }];
+    await saveMapping('AdvantageServer', 'a|b', mapping);
+    expect(updates.at(-1)).toEqual({ mapping });
+    expect(inserts).toEqual([]);
+  });
+  it('adds them the first time', async () => {
+    updatedRows = [];
+    await saveMapping('AdvantageServer', 'a|b', mapping);
+    expect(inserts).toEqual([{ table: 'import_mappings', rows: { source: 'AdvantageServer', headers_key: 'a|b', mapping } }]);
   });
 });
 

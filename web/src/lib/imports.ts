@@ -92,11 +92,24 @@ export async function fetchSavedMapping(source: string, headersKey: string): Pro
   return (data?.mapping as ImportMapping | undefined) ?? null;
 }
 
+/**
+ * Saves the choices for this source and layout: updates the saved ones, or
+ * adds them. (Not an upsert: admins may change only a saved row's mapping,
+ * 0142, and an upsert would rewrite its source and layout too.)
+ */
 export async function saveMapping(source: string, headersKey: string, mapping: ImportMapping): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('import_mappings')
-    .upsert({ source, headers_key: headersKey, mapping }, { onConflict: 'source,headers_key' });
+    .update({ mapping })
+    .eq('source', source)
+    .eq('headers_key', headersKey)
+    .select('id');
   if (error) throw error;
+  if (data && data.length > 0) return;
+  const { error: insertError } = await supabase
+    .from('import_mappings')
+    .insert({ source, headers_key: headersKey, mapping });
+  if (insertError) throw insertError;
 }
 
 /** Adds the batch and its rows, then has the database check them; returns the batch id and totals. */
