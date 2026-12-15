@@ -40,6 +40,11 @@ export function groupDiscountEachCents(line: GroupPricedLineInput, group: Pricin
   return 0;
 }
 
+/** The lines with every group price the cashier took off put back on (the same array when none was). */
+export function withGroupPricesOn<Line extends { noGroupPrice?: boolean }>(lines: Line[]): Line[] {
+  return lines.some((line) => line.noGroupPrice) ? lines.map((line) => ({ ...line, noGroupPrice: false })) : lines;
+}
+
 export interface GroupPrice {
   groupId: string;
   groupName: string;

@@ -127,6 +127,20 @@ export function headersKey(headers: readonly string[]): string {
   return headers.map((header) => header.trim().toLowerCase()).join('|');
 }
 
+/**
+ * Saved choices written for this file's own column names: the same layout can
+ * come with its headers in another case ("PRICE" for "Price").
+ */
+export function fitMapping(saved: ImportMapping, headers: readonly string[]): ImportMapping {
+  const savedColumns = new Map(Object.entries(saved.columns).map(([header, choice]) => [headersKey([header]), choice]));
+  const ownHeader = (column: string) => headers.find((header) => headersKey([header]) === headersKey([column])) ?? column;
+  return {
+    ...saved,
+    category: saved.category.mode === 'column' ? { ...saved.category, column: ownHeader(saved.category.column) } : saved.category,
+    columns: Object.fromEntries(headers.map((header) => [header, savedColumns.get(headersKey([header])) ?? SKIP])),
+  };
+}
+
 /** A field name the database accepts (0142): "Head Size (in²)" → "head_size_in". */
 export function attributeKey(label: string): string {
   let key = label

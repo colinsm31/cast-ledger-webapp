@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { LoadError } from '../../components/LoadError';
 import { Spinner } from '../../components/Spinner';
 import { errorMessage } from '../../lib/errors';
+import { useLatestRequest } from '../../lib/latestRequest';
 import { fetchImportRows, previewImport, summaryText, type ImportAction, type ImportRowResult, type ImportSummary } from '../../lib/imports';
 
 const ACTION_LABELS: Record<ImportAction, string> = {
@@ -43,18 +44,25 @@ export function ImportPreview({ batchId, busy, onPost, onCancel, onBack }: Impor
   const [filter, setFilter] = useState<ImportAction | 'all'>('all');
   const [shown, setShown] = useState(PAGE_ROWS);
 
+  const startRequest = useLatestRequest();
+
   const load = useCallback(async () => {
+    const isLatest = startRequest();
     setLoadError(null);
+    setRows(null);
+    setSummary(null);
     try {
       // Checked again on opening: the shop may have changed since.
       const freshSummary = await previewImport(batchId);
+      const freshRows = await fetchImportRows(batchId);
+      if (!isLatest()) return;
       setSummary(freshSummary);
-      setRows(await fetchImportRows(batchId));
+      setRows(freshRows);
       setFilter(freshSummary.error > 0 ? 'error' : 'all');
     } catch (err) {
-      setLoadError(errorMessage(err));
+      if (isLatest()) setLoadError(errorMessage(err));
     }
-  }, [batchId]);
+  }, [batchId, startRequest]);
 
   useEffect(() => {
     void load();

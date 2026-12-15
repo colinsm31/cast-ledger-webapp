@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCsv, parseCsvRecords } from './csvParse';
+import { decodeCsv, parseCsv, parseCsvRecords } from './csvParse';
 
 describe('parseCsvRecords', () => {
   it('reads plain cells and both line ends', () => {
@@ -36,5 +36,12 @@ describe('parseCsv', () => {
   it('copes with a file of headers only, or nothing', () => {
     expect(parseCsv('a,b')).toEqual({ headers: ['a', 'b'], rows: [] });
     expect(parseCsv('')).toEqual({ headers: [], rows: [] });
+  });
+});
+
+describe('decodeCsv', () => {
+  it('reads UTF-8, and a Windows file that isn’t', () => {
+    expect(decodeCsv(new TextEncoder().encode('Café').buffer as ArrayBuffer)).toEqual({ text: 'Café', fromWindows: false });
+    expect(decodeCsv(new Uint8Array([0x43, 0x61, 0x66, 0xe9]).buffer)).toEqual({ text: 'Café', fromWindows: true });
   });
 });

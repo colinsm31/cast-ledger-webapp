@@ -172,8 +172,9 @@ export function mappingFromPreset(
   if (!category) mapping.newCategories = [{ name: categoryName, serialized: preset.serialized }];
   mapping.demoFrames = preset.demoFrames ?? false;
 
+  const presetColumns = new Map(Object.entries(preset.columns).map(([header, column]) => [headersKey([header]), column]));
   for (const header of headers) {
-    const column = preset.columns[header];
+    const column = presetColumns.get(headersKey([header]));
     if (!column) continue;
     let choice: ColumnChoice;
     if ('field' in column) {

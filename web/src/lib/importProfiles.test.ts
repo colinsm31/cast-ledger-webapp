@@ -33,6 +33,13 @@ describe('mappingFromPreset', () => {
     expect(mapping.valueMaps.grip_size).toEqual({ '1': '4 1/8', '2': '4 1/4', '3': '4 3/8' });
   });
 
+  it('fits a file whose headers are in another case', () => {
+    const headers = RACQUET_HEADERS.map((header) => header.toLowerCase());
+    const mapping = mappingFromPreset(findPreset(headers)!, headers, categories);
+    expect(mapping.columns.price).toEqual({ type: 'field', field: 'price' });
+    expect(mapping.columns['grip size']).toEqual({ type: 'attribute', name: 'grip_size' });
+  });
+
   it('adds the category and its fields when the shop has neither', () => {
     const headers = ['Gender', 'Type', 'Manufacturer', 'Model', 'Size', 'Color', 'Price', 'In Stock', 'Re-Order'];
     const mapping = mappingFromPreset(findPreset(headers)!, headers, []);

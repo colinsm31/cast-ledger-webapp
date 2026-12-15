@@ -112,7 +112,11 @@ export async function saveMapping(source: string, headersKey: string, mapping: I
   if (insertError) throw insertError;
 }
 
-/** Adds the batch and its rows, then has the database check them; returns the batch id and totals. */
+/**
+ * Adds the batch and its rows, then has the database check them; returns the
+ * batch id and totals. The batch says how many rows to expect (0147), and is
+ * cancelled when anything fails, so part of a file is never left to bring in.
+ */
 export async function stageImport(input: {
   source: string;
   fileName: string | null;
@@ -128,20 +132,28 @@ export async function stageImport(input: {
     file_name: input.fileName,
     new_categories: input.newCategories,
     new_attributes: input.newAttributes,
+    row_count: input.rows.length,
   });
   if (batchError) throw batchError;
 
-  for (let start = 0; start < input.rows.length; start += IMPORT_CHUNK_SIZE) {
-    const chunk = input.rows.slice(start, start + IMPORT_CHUNK_SIZE).map((row) => ({
-      batch_id: batchId,
-      row_no: row.rowNo,
-      kind: input.kind,
-      data: row.data,
-    }));
-    const { error } = await supabase.from('import_rows').insert(chunk);
-    if (error) throw error;
+  try {
+    for (let start = 0; start < input.rows.length; start += IMPORT_CHUNK_SIZE) {
+      const chunk = input.rows.slice(start, start + IMPORT_CHUNK_SIZE).map((row) => ({
+        batch_id: batchId,
+        row_no: row.rowNo,
+        kind: input.kind,
+        data: row.data,
+      }));
+      const { error } = await supabase.from('import_rows').insert(chunk);
+      if (error) throw error;
+    }
+    return { batchId, summary: await previewImport(batchId) };
+  } catch (err) {
+    // The first failure is the one to show; if cancelling fails too, the
+    // database still refuses a batch with rows missing.
+    await cancelImport(batchId).catch(() => undefined);
+    throw err;
   }
-  return { batchId, summary: await previewImport(batchId) };
 }
 
 export async function previewImport(batchId: string): Promise<ImportSummary> {

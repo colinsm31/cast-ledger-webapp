@@ -8,6 +8,18 @@ export interface ParsedCsv {
   rows: string[][];
 }
 
+/**
+ * A file's bytes as text. Older systems save CSV in Windows' own encoding, not
+ * UTF-8; reading that as UTF-8 would turn é into �.
+ */
+export function decodeCsv(bytes: ArrayBuffer): { text: string; fromWindows: boolean } {
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), fromWindows: false };
+  } catch {
+    return { text: new TextDecoder('windows-1252').decode(bytes), fromWindows: true };
+  }
+}
+
 /** Every record in the text, cells as written (quotes removed). */
 export function parseCsvRecords(text: string): string[][] {
   const records: string[][] = [];

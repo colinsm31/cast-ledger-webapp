@@ -6,7 +6,7 @@ import { errorMessage } from '../../lib/errors';
 import { Spinner } from '../../components/Spinner';
 import { useBack } from '../../app/BackContext';
 import { useDialog } from '../../components/Dialog';
-import { categoryDeleteError } from '../../lib/categoryNames';
+import { STRINGS_CATEGORY, categoryDeleteError } from '../../lib/categoryNames';
 import {
   duplicateEnumValue,
   enumValueChanges,
@@ -155,12 +155,18 @@ export function CategoryDetailPage() {
         ) : (
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">{category.name}</h1>
-            <button onClick={startRename} className="text-xs text-blue-600 hover:underline">
-              Rename
-            </button>
-            <button onClick={() => void deleteCategory()} className="text-xs text-red-600 hover:underline">
-              Delete
-            </button>
+            {category.name === STRINGS_CATEGORY ? (
+              <span className="text-xs text-slate-500">String jobs use this category, so it can&apos;t be renamed or deleted.</span>
+            ) : (
+              <>
+                <button onClick={startRename} className="text-xs text-blue-600 hover:underline">
+                  Rename
+                </button>
+                <button onClick={() => void deleteCategory()} className="text-xs text-red-600 hover:underline">
+                  Delete
+                </button>
+              </>
+            )}
           </div>
         )}
         <p className="text-sm text-slate-500">Attributes for this category.</p>

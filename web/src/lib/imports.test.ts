@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 const inserts: { table: string; rows: unknown }[] = [];
 const updates: unknown[] = [];
 let updatedRows: unknown[] = [];
+let insertError: { table: string; error: Error } | null = null;
 const rpc = vi.fn(async (_name: string, _args: unknown) => ({ data: { new: 2, update: 0, skip: 0, error: 0 }, error: null }));
 let categoryRows: unknown[] = [];
 vi.mock('./supabase', () => ({
@@ -10,7 +11,7 @@ vi.mock('./supabase', () => ({
     from: (table: string) => ({
       insert: async (rows: unknown) => {
         inserts.push({ table, rows });
-        return { error: null };
+        return { error: insertError?.table === table ? insertError.error : null };
       },
       select: () => ({ order: () => ({ order: async () => ({ data: categoryRows, error: null }) }) }),
       update: (changes: unknown) => {
@@ -33,11 +34,31 @@ describe('stageImport', () => {
       newCategories: [{ name: 'Bags', serialized: false }], newAttributes: [], rows,
     });
     expect(inserts.map((i) => i.table)).toEqual(['import_batches', 'import_rows', 'import_rows']);
-    expect(inserts[0].rows).toMatchObject({ id: result.batchId, source: 'Generic CSV', file_name: 'a.csv' });
+    expect(inserts[0].rows).toMatchObject({ id: result.batchId, source: 'Generic CSV', file_name: 'a.csv', row_count: IMPORT_CHUNK_SIZE + 3 });
     expect((inserts[1].rows as unknown[]).length).toBe(IMPORT_CHUNK_SIZE);
     expect((inserts[2].rows as { row_no: number; kind: string }[])[2]).toMatchObject({ row_no: IMPORT_CHUNK_SIZE + 3, kind: 'product' });
     expect(rpc).toHaveBeenCalledWith('preview_import', { p_batch_id: result.batchId });
     expect(result.summary.new).toBe(2);
+  });
+});
+
+describe('stageImport when something fails', () => {
+  const input = {
+    source: 'Generic CSV', fileName: 'a.csv', kind: 'product' as const, newCategories: [], newAttributes: [],
+    rows: [{ rowNo: 1, data: { name: 'P' } }],
+  };
+  it('cancels the batch when its rows don’t arrive', async () => {
+    rpc.mockClear();
+    insertError = { table: 'import_rows', error: new Error('network down') };
+    await expect(stageImport(input)).rejects.toThrow('network down');
+    insertError = null;
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(['cancel_import']);
+  });
+  it('cancels it when the check fails, and says why the check failed', async () => {
+    rpc.mockClear();
+    rpc.mockRejectedValueOnce(new Error('timed out')).mockRejectedValueOnce(new Error('cancel failed too'));
+    await expect(stageImport(input)).rejects.toThrow('timed out');
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(['preview_import', 'cancel_import']);
   });
 });
 

@@ -3,11 +3,12 @@ import { useBack } from '../../app/BackContext';
 import { useDialog } from '../../components/Dialog';
 import { LoadError } from '../../components/LoadError';
 import { Spinner } from '../../components/Spinner';
-import { parseCsv, type ParsedCsv } from '../../lib/csvParse';
+import { decodeCsv, parseCsv, type ParsedCsv } from '../../lib/csvParse';
 import { formatDateTime } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
 import {
   buildImportRows,
+  fitMapping,
   guessMapping,
   headersKey,
   mappingProblems,
@@ -85,7 +86,8 @@ export function ImportPage() {
     setError(null);
     setNotice(null);
     try {
-      const parsed = parseCsv(await picked.text());
+      const { text, fromWindows } = decodeCsv(await picked.arrayBuffer());
+      const parsed = parseCsv(text);
       if (parsed.headers.length === 0 || parsed.rows.length === 0) {
         setError(`${picked.name} has no rows to bring in.`);
         return;
@@ -95,7 +97,7 @@ export function ImportPage() {
       let next: ImportMapping;
       let startedFrom: string;
       if (saved && saved.kind === kind) {
-        next = saved;
+        next = fitMapping(saved, parsed.headers);
         startedFrom = 'the choices saved last time for files like this';
       } else if (preset && kind === 'product') {
         next = mappingFromPreset(preset, parsed.headers, categories);
@@ -106,6 +108,9 @@ export function ImportPage() {
       }
       setFile({ name: picked.name, parsed, startedFrom });
       setMapping(next);
+      if (fromWindows) {
+        setNotice(`${picked.name} isn’t saved as UTF-8, so it was read as a Windows file. Check that accented letters look right.`);
+      }
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -215,6 +220,7 @@ export function ImportPage() {
 
       {staged ? (
         <ImportPreview
+          key={staged}
           batchId={staged}
           busy={busy}
           onPost={(errors) => void post(staged, errors)}
@@ -321,7 +327,12 @@ export function ImportPage() {
                   </span>
                   {batch.status === 'staged' && batch.id !== staged && (
                     <>
-                      <button type="button" onClick={() => setStaged(batch.id)} className="text-blue-600 hover:underline">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setStaged(batch.id)}
+                        className="text-blue-600 hover:underline disabled:opacity-50"
+                      >
                         Open
                       </button>
                       <button

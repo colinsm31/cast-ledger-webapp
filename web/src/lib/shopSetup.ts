@@ -46,7 +46,7 @@ export const SETUP_STEPS: readonly SetupStepInfo[] = [
     key: 'categories',
     title: 'Categories',
     description:
-      'The shop starts with Rackets, Strings, Grips, Balls, Shoes, Apparel, Bags and Accessories. Rename them, add your own, and delete any you won’t use.',
+      'The shop starts with Rackets, Strings, Grips, Balls, Shoes, Apparel, Bags and Accessories. Add your own, and rename or delete any except Strings, which string jobs use.',
     path: '/categories',
     linkLabel: 'Review categories',
     tickLabel: 'These are right',

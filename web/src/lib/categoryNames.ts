@@ -19,6 +19,9 @@ export async function fetchCategoryNames(): Promise<Record<string, string>> {
   return names;
 }
 
+/** String jobs find strings by this category's name, so it can't be renamed or deleted (0148). */
+export const STRINGS_CATEGORY = 'Strings';
+
 /** A refused category delete in plain words. */
 export function categoryDeleteError(message: string): string {
   return message.toLowerCase().includes('foreign key') || message.includes('23503')

@@ -62,7 +62,7 @@ import { decideJobLine, ownerWarnings, type TicketJob } from './ticketJobs';
 import { fetchTicketJob, fetchUnpaidOpenJobs } from './ticketJobQueries';
 import { InactiveBadge } from '../../components/ActiveStatus';
 import { fetchCustomerGroups, type CustomerGroup } from '../../lib/customerGroups';
-import { applyGroupPrices, type GroupPricedFields } from '../../lib/groupPricing';
+import { applyGroupPrices, withGroupPricesOn, type GroupPricedFields } from '../../lib/groupPricing';
 
 const NEW_SALE_PATH = '/sales/new';
 
@@ -166,15 +166,14 @@ export function NewSalePage() {
   );
   // Payment and Hold wait for the customer's group prices (0139).
   const groupsLoading = customerId != null && groupsLoaded?.customerId !== customerId && groupsError == null;
-  const previousCustomerId = useRef<string | null | undefined>(undefined);
 
-  useEffect(() => {
-    // A different customer starts with every group price on again.
-    if (previousCustomerId.current !== undefined && previousCustomerId.current !== customerId) {
-      setLines((prev) => (prev.some((l) => l.noGroupPrice) ? prev.map((l) => ({ ...l, noGroupPrice: false })) : prev));
-    }
-    previousCustomerId.current = customerId;
-  }, [customerId]);
+  // The cashier picking a different customer starts with every group price on
+  // again. Restoring or recalling a held ticket doesn't: it keeps the prices
+  // that were taken off.
+  function pickCustomer(picked: Customer | null) {
+    if ((picked?.id ?? null) !== customerId) setLines(withGroupPricesOn);
+    setCustomer(picked);
+  }
 
   useEffect(() => {
     setGroupsError(null);
@@ -917,7 +916,7 @@ export function NewSalePage() {
       <DayClosedNotice timeZone={settings?.time_zone ?? null} />
       <RegisterDrawerNotice settings={settings ?? null} />
 
-      <CustomerBar customer={customer} onChange={setCustomer} />
+      <CustomerBar customer={customer} onChange={pickCustomer} />
 
       {/* Scan */}
       <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">

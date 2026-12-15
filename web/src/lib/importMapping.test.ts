@@ -5,6 +5,7 @@ import {
   buildImportRows,
   distinctValues,
   emptyMapping,
+  fitMapping,
   guessMapping,
   headersKey,
   mappingProblems,
@@ -169,5 +170,16 @@ describe('what the mapping adds and needs', () => {
       { field: 'grip_size', column: 'Grip Size', values: ['3'] },
     ]);
     expect(valuesToMatch(racquets, racquetMapping(), {})).toEqual([]);
+  });
+});
+
+describe('fitMapping', () => {
+  it('reads saved choices for the same columns in another case', () => {
+    const saved: ImportMapping = { ...racquetMapping(), category: { mode: 'column', column: 'Manufacturer', values: { Head: 'Racquets' } } };
+    const headers = racquets.headers.map((header) => header.toUpperCase());
+    const fitted = fitMapping(saved, headers);
+    expect(Object.keys(fitted.columns)).toEqual(headers);
+    expect(fitted.columns.PRICE).toEqual({ type: 'field', field: 'price' });
+    expect(fitted.category).toMatchObject({ mode: 'column', column: 'MANUFACTURER' });
   });
 });
