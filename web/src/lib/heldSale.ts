@@ -13,6 +13,8 @@ export interface HeldCartLine {
   priceReason?: string;
   /** The line's discount box, as typed. */
   discount?: string;
+  /** The cashier took the group price off this line (0138). */
+  noGroupPrice?: boolean;
   qty: number;
 }
 

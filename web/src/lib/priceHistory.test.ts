@@ -21,6 +21,7 @@ describe('price history', () => {
     expect(history.priceFieldLabel('sell_price')).toBe('Price');
     expect(history.priceSourceLabel('receiving')).toBe('Received on a PO');
     expect(history.priceSourceLabel('created')).toBe('First set');
+    expect(history.priceSourceLabel('import')).toBe('Import');
     expect(history.priceAmountLabel(null)).toBe('none');
     expect(history.priceAmountLabel(7.4)).toBe('$7.40');
     expect(history.priceChangeProductLabel(change)).toBe('Lux ALU');

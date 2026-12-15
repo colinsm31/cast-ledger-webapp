@@ -6,11 +6,12 @@ import {
   SETUP_STEPS,
   fetchShopSetupStatus,
   isStepComplete,
-  saveShopSetup,
+  saveSetupFinished,
+  setSetupStep,
   setupProgress,
-  toggleCheckedStep,
 } from '../../lib/shopSetup';
 import type { SetupStepKey, SetupStepStatus } from '../../lib/shopSetup';
+import { useLatestRequest } from '../../lib/latestRequest';
 import { useAuth } from '../../auth/AuthContext';
 import { useBack } from '../../app/BackContext';
 import { Spinner } from '../../components/Spinner';
@@ -18,7 +19,6 @@ import { LoadError } from '../../components/LoadError';
 
 interface SetupState {
   statuses: SetupStepStatus[];
-  checked: SetupStepKey[];
   finishedAt: string | null;
 }
 
@@ -33,25 +33,27 @@ export function SetupPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const startRequest = useLatestRequest();
   const load = useCallback(async () => {
+    const isLatest = startRequest();
     setLoadError(null);
     try {
       const [statuses, settings] = await Promise.all([fetchShopSetupStatus(), fetchSettings()]);
-      setState({ statuses, checked: settings.setup_checked_steps, finishedAt: settings.setup_finished_at });
+      if (isLatest()) setState({ statuses, finishedAt: settings.setup_finished_at });
     } catch (err) {
-      setLoadError(errorMessage(err));
+      if (isLatest()) setLoadError(errorMessage(err));
     }
-  }, []);
+  }, [startRequest]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  async function save(changes: Parameters<typeof saveShopSetup>[0]) {
+  async function save(change: () => Promise<boolean>) {
     setSaving(true);
     setError(null);
     try {
-      if (!(await saveShopSetup(changes))) {
+      if (!(await change())) {
         setError('Nothing was saved: only admins can change the setup.');
         await refreshRole();
       }
@@ -90,7 +92,6 @@ export function SetupPage() {
         {SETUP_STEPS.map((info, index) => {
           const status = statusOf(info.key);
           const stepComplete = isStepComplete(status);
-          const checked = state.checked.includes(info.key);
           return (
             <li key={info.key} className="flex items-start gap-3 p-4" data-testid={`setup-step-${info.key}`}>
               <span
@@ -111,26 +112,25 @@ export function SetupPage() {
                   <Link to={info.path} className="font-medium text-blue-600 hover:underline">
                     {info.linkLabel}
                   </Link>
-                  {checked ? (
+                  {/* Once the shop's data shows a step done, a tick makes no difference. */}
+                  {status?.done ? null : status?.checked ? (
                     <button
                       type="button"
                       disabled={saving}
-                      onClick={() => void save({ setup_checked_steps: toggleCheckedStep(state.checked, info.key, false) })}
+                      onClick={() => void save(() => setSetupStep(info.key, false))}
                       className="text-slate-500 hover:underline disabled:opacity-50"
                     >
                       Undo
                     </button>
                   ) : (
-                    !status?.done && (
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => void save({ setup_checked_steps: toggleCheckedStep(state.checked, info.key, true) })}
-                        className="text-slate-600 hover:underline disabled:opacity-50"
-                      >
-                        {info.tickLabel}
-                      </button>
-                    )
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void save(() => setSetupStep(info.key, true))}
+                      className="text-slate-600 hover:underline disabled:opacity-50"
+                    >
+                      {info.tickLabel}
+                    </button>
                   )}
                 </div>
               </div>
@@ -147,7 +147,7 @@ export function SetupPage() {
           <button
             type="button"
             disabled={saving}
-            onClick={() => void save({ setup_finished_at: null })}
+            onClick={() => void save(() => saveSetupFinished(null))}
             className="font-medium text-blue-600 hover:underline disabled:opacity-50"
           >
             Show it on Home again
@@ -158,7 +158,7 @@ export function SetupPage() {
           <button
             type="button"
             disabled={saving}
-            onClick={() => void save({ setup_finished_at: new Date().toISOString() })}
+            onClick={() => void save(() => saveSetupFinished(new Date().toISOString()))}
             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
           >
             {complete === total ? 'Finish setup' : 'Finish setup for now'}

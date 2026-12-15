@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./supabase', () => ({ supabase: {} }));
-const { categoryDeleteError } = await import('./categoryNames');
+const { attributeDeleteError, categoryDeleteError } = await import('./categoryNames');
+
+describe('attributeDeleteError', () => {
+  it('explains an attribute products use, and passes other errors through', () => {
+    expect(attributeDeleteError('violates foreign key constraint')).toMatch(/in use by products/);
+    expect(attributeDeleteError('network down')).toBe('network down');
+  });
+});
 
 describe('categoryDeleteError', () => {
   it('explains a category that still has products', () => {

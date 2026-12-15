@@ -101,24 +101,21 @@ export function setupProgress(statuses: readonly SetupStepStatus[]): { complete:
   return { complete: statuses.filter(isStepComplete).length, total: SETUP_STEPS.length };
 }
 
-/** The steps ticked off by hand after ticking (or unticking) one. */
-export function toggleCheckedStep(
-  checked: readonly SetupStepKey[],
-  step: SetupStepKey,
-  on: boolean,
-): SetupStepKey[] {
-  const rest = checked.filter((key) => key !== step);
-  return on ? [...rest, step] : rest;
+/**
+ * Ticks one step off by hand, or undoes it; false when nothing was saved (not
+ * an admin). Only that step changes (0150), so two tabs never undo each other.
+ */
+export async function setSetupStep(step: SetupStepKey, checked: boolean): Promise<boolean> {
+  const { data, error } = await supabase.rpc('set_setup_step', { p_step: step, p_checked: checked });
+  if (error) throw error;
+  return data === true;
 }
 
-/** Saves the steps ticked off by hand and/or the finished time; false when nothing was saved (not an admin). */
-export async function saveShopSetup(changes: {
-  setup_checked_steps?: SetupStepKey[];
-  setup_finished_at?: string | null;
-}): Promise<boolean> {
+/** Saves when setup was finished (null = not yet); false when nothing was saved (not an admin). */
+export async function saveSetupFinished(finishedAt: string | null): Promise<boolean> {
   const { data, error } = await supabase
     .from('settings')
-    .update({ ...changes, updated_at: new Date().toISOString() })
+    .update({ setup_finished_at: finishedAt, updated_at: new Date().toISOString() })
     .eq('id', true)
     .select('id');
   if (error) throw error;

@@ -12,8 +12,7 @@ import { resolveBarcode, routeForMatch, type BarcodeMatch, type ScannedProduct }
 import { useScannerCapture } from '../scan/useScannerCapture';
 import { useLatestRequest } from '../../lib/latestRequest';
 import { ScanFlowParams, sellProductPath, withParams } from '../scan/scanFlow';
-import { TimeZoneReminder } from './TimeZoneReminder';
-import { SetupReminder } from './SetupReminder';
+import { AdminReminder } from './AdminReminder';
 
 type UpcResult =
   | { kind: 'idle' }
@@ -158,8 +157,7 @@ export function HomePage() {
         </button>
       )}
 
-      {isAdmin && <SetupReminder />}
-      {isAdmin && <TimeZoneReminder />}
+      {isAdmin && <AdminReminder />}
 
       <div className="space-y-2">
         <h1 className="text-xl font-bold text-slate-900">AceStock</h1>

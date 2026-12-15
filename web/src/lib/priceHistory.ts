@@ -9,7 +9,7 @@ import { fetchAllPages } from './paging';
 import type { StaffRef } from './staff';
 
 export type PriceField = 'sell_price' | 'cost';
-export type PriceChangeSource = 'created' | 'edit' | 'receiving';
+export type PriceChangeSource = 'created' | 'edit' | 'receiving' | 'import';
 
 export interface PriceChange {
   id: string;
@@ -32,6 +32,7 @@ const SOURCE_LABELS: Record<PriceChangeSource, string> = {
   created: 'First set',
   edit: 'Edited',
   receiving: 'Received on a PO',
+  import: 'Import',
 };
 
 export function priceFieldLabel(field: PriceField): string {

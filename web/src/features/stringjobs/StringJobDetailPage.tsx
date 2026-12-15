@@ -119,7 +119,7 @@ export function StringJobDetailPage() {
   // job: moving to another job while they send doesn't show it there.
   const [messageNotice, setMessageNotice] = useState<{ jobId: string; text: string } | null>(null);
   const [pendingChange, setPendingChange] = useState<PendingStringChange | null>(null);
-  const { settings } = useSettings();
+  const { settings, error: settingsError, reload: reloadSettings } = useSettings();
   const [changeTenders, setChangeTenders] = useState<Tender[]>([]);
   const [changeReason, setChangeReason] = useState('');
 
@@ -657,6 +657,9 @@ export function StringJobDetailPage() {
             setJob((current) => (current && current.id === job.id ? { ...current, status_token: token } : current))
           }
         />
+      )}
+      {status !== 'cancelled' && !settings && settingsError && (
+        <LoadError message={`The customer's job link can't be shown. ${settingsError}`} onRetry={reloadSettings} />
       )}
 
       {error && <p className="text-sm text-red-600">{error}</p>}

@@ -6,7 +6,7 @@ let result: { data: unknown; error: unknown } = { data: null, error: null };
 const query = { select: () => query, eq: () => query, maybeSingle: async () => result };
 vi.mock('./supabase', () => ({ supabase: { from: () => query } }));
 
-const { fetchSettings, parseSettingsForm, settingsToForm } = await import('./settings');
+const { cashNeedsOpenDrawer, fetchSettings, parseSettingsForm, settingsToForm } = await import('./settings');
 
 const saved: Settings = {
   tax_rate: 8.25,
@@ -212,5 +212,14 @@ describe('fetchSettings', () => {
     );
     result = { data: null, error: null };
     await expect(fetchSettings()).rejects.toThrow('the settings row is missing');
+  });
+});
+
+describe('cashNeedsOpenDrawer', () => {
+  it('needs both the setting and the time zone', () => {
+    expect(cashNeedsOpenDrawer({ cash_needs_drawer: true, time_zone: 'UTC' })).toBe(true);
+    expect(cashNeedsOpenDrawer({ cash_needs_drawer: true, time_zone: null })).toBe(false);
+    expect(cashNeedsOpenDrawer({ cash_needs_drawer: false, time_zone: 'UTC' })).toBe(false);
+    expect(cashNeedsOpenDrawer(null)).toBe(false);
   });
 });

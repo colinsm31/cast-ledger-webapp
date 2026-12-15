@@ -22,9 +22,19 @@ export async function fetchCategoryNames(): Promise<Record<string, string>> {
 /** String jobs find strings by this category's name, so it can't be renamed or deleted (0148). */
 export const STRINGS_CATEGORY = 'Strings';
 
+/** Whether the database refused a delete because something still uses the row. */
+function isStillUsed(message: string): boolean {
+  return message.toLowerCase().includes('foreign key') || message.includes('23503');
+}
+
+/** A refused attribute delete in plain words. */
+export function attributeDeleteError(message: string): string {
+  return isStillUsed(message) ? "Can't delete an attribute that's in use by products." : message;
+}
+
 /** A refused category delete in plain words. */
 export function categoryDeleteError(message: string): string {
-  return message.toLowerCase().includes('foreign key') || message.includes('23503')
+  return isStillUsed(message)
     ? "This category has products, so it can't be deleted. Move them to another category first, or rename it."
     : message;
 }

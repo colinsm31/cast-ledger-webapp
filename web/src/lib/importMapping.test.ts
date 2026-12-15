@@ -13,8 +13,10 @@ import {
   suggestOption,
   usedNewCategories,
   valuesToMatch,
+  withSuggestedValues,
   type ImportMapping,
 } from './importMapping';
+import type { ImportCategory } from './imports';
 
 const racquets = parseCsv(
   [
@@ -24,6 +26,10 @@ const racquets = parseCsv(
     ',,,,,,,',
   ].join('\n'),
 );
+
+const shopCategories: ImportCategory[] = [
+  { name: 'Racquets', serialized: true, fields: [{ name: 'grip_size', value_type: 'enum', required: false, options: ['L2', 'L3'] }] },
+];
 
 function racquetMapping(): ImportMapping {
   return {
@@ -80,14 +86,14 @@ describe('buildImportRows', () => {
   it('joins name columns, renames dropdown values, blanks NA and leaves out empty rows', () => {
     expect(buildImportRows(racquets, racquetMapping())).toEqual([
       {
-        rowNo: 1,
+        rowNo: 2,
         data: {
           brand: 'Babolat', name: 'Pure Aero', price: '$1,229.00', qty: '4',
           category: 'Racquets', attributes: { grip_size: '4 1/4' },
         },
       },
       {
-        rowNo: 2,
+        rowNo: 3,
         data: {
           brand: 'Head', name: 'Speed MP', price: '249', qty: '1', reorder_point: '2',
           category: 'Racquets', attributes: { grip_size: '4 3/8' },
@@ -126,7 +132,7 @@ describe('buildImportRows', () => {
         Credit: { type: 'field', field: 'store_credit' },
       },
     };
-    expect(buildImportRows(file, mapping)).toEqual([{ rowNo: 1, data: { first_name: 'Jo', last_name: 'Smith' } }]);
+    expect(buildImportRows(file, mapping)).toEqual([{ rowNo: 2, data: { first_name: 'Jo', last_name: 'Smith' } }]);
   });
 });
 
@@ -177,9 +183,65 @@ describe('fitMapping', () => {
   it('reads saved choices for the same columns in another case', () => {
     const saved: ImportMapping = { ...racquetMapping(), category: { mode: 'column', column: 'Manufacturer', values: { Head: 'Racquets' } } };
     const headers = racquets.headers.map((header) => header.toUpperCase());
-    const fitted = fitMapping(saved, headers);
+    const fitted = fitMapping(saved, { ...racquets, headers }, shopCategories);
     expect(Object.keys(fitted.columns)).toEqual(headers);
     expect(fitted.columns.PRICE).toEqual({ type: 'field', field: 'price' });
-    expect(fitted.category).toMatchObject({ mode: 'column', column: 'MANUFACTURER' });
+    expect(fitted.category).toEqual({ mode: 'column', column: 'MANUFACTURER', values: { Babolat: '', Head: 'Racquets' } });
+  });
+
+  const byType = (values: Record<string, string>): ImportMapping => ({
+    ...emptyMapping('product', ['Type', 'Model']),
+    category: { mode: 'column', column: 'Type', values },
+    columns: { Type: { type: 'skip' }, Model: { type: 'field', field: 'name' } },
+    newCategories: [{ name: 'Hats', serialized: false }],
+  });
+  it('asks about category values the last file didn’t have, and drops ones this file hasn’t', () => {
+    const file = parseCsv('Type,Model\nFrames,Blade\nracquets,Clash\nCaps,Visor\nSocks,Crew\n');
+    const fitted = fitMapping(byType({ Frames: 'Racquets', Caps: 'Hats', Balls: '' }), file, shopCategories);
+    expect(fitted.category).toMatchObject({ values: { Frames: 'Racquets', racquets: 'Racquets', Caps: 'Hats', Socks: '' } });
+    expect(mappingProblems(fitted)).toEqual(['Choose a category for "Socks".']);
+  });
+
+  it('asks again when the saved category is gone', () => {
+    const file = parseCsv('Type,Model\nFrames,Blade\n');
+    expect(fitMapping(byType({ Frames: 'Old name' }), file, shopCategories).category).toMatchObject({ values: { Frames: '' } });
+    const fixed: ImportMapping = { ...racquetMapping(), category: { mode: 'fixed', name: 'Rackets' } };
+    expect(fitMapping(fixed, racquets, shopCategories).category).toEqual({ mode: 'fixed', name: '' });
+    expect(fitMapping({ ...fixed, category: { mode: 'fixed', name: 'RACQUETS' } }, racquets, shopCategories).category).toEqual({ mode: 'fixed', name: 'Racquets' });
+  });
+});
+
+describe('words every object has', () => {
+  it('reads file values and columns called "constructor" or "toString" like any other', () => {
+    const file = parseCsv('constructor,Model,Grip\ntoString,Blade,valueOf\n');
+    const mapping: ImportMapping = {
+      ...emptyMapping('product', ['Model', 'Grip']),
+      category: { mode: 'column', column: 'constructor', values: {} },
+      columns: { Model: { type: 'field', field: 'name' }, Grip: { type: 'attribute', name: 'grip_size' } },
+      valueMaps: { grip_size: {} },
+    };
+    expect(buildImportRows(file, mapping)[0].data).toEqual({ name: 'Blade', category: 'toString', attributes: { grip_size: 'valueOf' } });
+  });
+});
+
+describe('withSuggestedValues', () => {
+  const file = parseCsv('Model,Grip\nA,l2\nB,L3\nC,New\n');
+  const mapping: ImportMapping = {
+    ...emptyMapping('product', file.headers),
+    category: { mode: 'fixed', name: 'Racquets' },
+    columns: { Model: { type: 'field', field: 'name' }, Grip: { type: 'attribute', name: 'grip_size' } },
+  };
+  it('matches a value that only differs in case to the shop’s choice', () => {
+    const suggested = withSuggestedValues(mapping, file, shopCategories);
+    expect(suggested.valueMaps).toEqual({ grip_size: { l2: 'L2' } });
+    expect(buildImportRows(file, suggested).map((r) => (r.data.attributes as Record<string, string>).grip_size)).toEqual(['L2', 'L3', 'New']);
+    // Nothing more to suggest: the same mapping, so the page doesn't redraw for it.
+    expect(withSuggestedValues(suggested, file, shopCategories)).toBe(suggested);
+  });
+  it('leaves what the admin chose', () => {
+    for (const choice of ['l2', null]) {
+      const chosen = { ...mapping, valueMaps: { grip_size: { l2: choice } } };
+      expect(withSuggestedValues(chosen, file, shopCategories)).toBe(chosen);
+    }
   });
 });

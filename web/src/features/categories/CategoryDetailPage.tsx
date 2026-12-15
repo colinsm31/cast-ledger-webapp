@@ -6,7 +6,8 @@ import { errorMessage } from '../../lib/errors';
 import { Spinner } from '../../components/Spinner';
 import { useBack } from '../../app/BackContext';
 import { useDialog } from '../../components/Dialog';
-import { STRINGS_CATEGORY, categoryDeleteError } from '../../lib/categoryNames';
+import { useAuth } from '../../auth/AuthContext';
+import { STRINGS_CATEGORY, attributeDeleteError, categoryDeleteError } from '../../lib/categoryNames';
 import {
   duplicateEnumValue,
   enumValueChanges,
@@ -37,6 +38,7 @@ export function CategoryDetailPage() {
   useBack('/categories');
   const navigate = useNavigate();
   const { confirm } = useDialog();
+  const { refreshRole } = useAuth();
   const [category, setCategory] = useState<Category | null>(null);
   const [attributes, setAttributes] = useState<AttributeDef[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -67,16 +69,22 @@ export function CategoryDetailPage() {
     void load();
   }, [load]);
 
+  // Nothing deleted and no error: it's already gone, or this account is no
+  // longer an admin (the role is read again, so the page catches up).
+  async function nothingDeleted(what: string) {
+    setError(`The ${what} wasn't deleted: it may already be gone, or only admins can delete it.`);
+    await refreshRole();
+  }
+
   async function deleteAttribute(id: string) {
     setError(null);
-    const { error: err } = await supabase.from('attribute_defs').delete().eq('id', id);
+    const { data, error: err } = await supabase.from('attribute_defs').delete().eq('id', id).select('id');
     if (err) {
-      const message = errorMessage(err);
-      setError(
-        message.toLowerCase().includes('foreign key') || message.includes('23503')
-          ? "Can't delete an attribute that's in use by products."
-          : message,
-      );
+      setError(attributeDeleteError(errorMessage(err)));
+      return;
+    }
+    if (!data || data.length === 0) {
+      await nothingDeleted('attribute');
       return;
     }
     await load();
@@ -94,9 +102,13 @@ export function CategoryDetailPage() {
     });
     if (!ok) return;
     setError(null);
-    const { error: err } = await supabase.from('categories').delete().eq('id', category.id);
+    const { data, error: err } = await supabase.from('categories').delete().eq('id', category.id).select('id');
     if (err) {
       setError(categoryDeleteError(errorMessage(err)));
+      return;
+    }
+    if (!data || data.length === 0) {
+      await nothingDeleted('category');
       return;
     }
     navigate('/categories');

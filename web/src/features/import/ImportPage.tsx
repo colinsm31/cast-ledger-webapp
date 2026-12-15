@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useBack } from '../../app/BackContext';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useBack, useUnsavedChanges } from '../../app/BackContext';
 import { useDialog } from '../../components/Dialog';
 import { LoadError } from '../../components/LoadError';
 import { Spinner } from '../../components/Spinner';
-import { decodeCsv, parseCsv, type ParsedCsv } from '../../lib/csvParse';
+import { decodeCsv, parseCsv, unevenRowsNote, type ParsedCsv } from '../../lib/csvParse';
 import { formatDateTime } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
 import {
@@ -14,6 +14,7 @@ import {
   mappingProblems,
   newAttributes,
   usedNewCategories,
+  withSuggestedValues,
   type ImportKind,
   type ImportMapping,
 } from '../../lib/importMapping';
@@ -31,6 +32,7 @@ import {
   type ImportBatch,
   type ImportCategory,
 } from '../../lib/imports';
+import { useLatestRequest } from '../../lib/latestRequest';
 import { ColumnChooser } from './ColumnChooser';
 import { ImportPreview } from './ImportPreview';
 
@@ -59,20 +61,32 @@ export function ImportPage() {
   const [file, setFile] = useState<ImportFile | null>(null);
   const [mapping, setMapping] = useState<ImportMapping | null>(null);
   const [staged, setStaged] = useState<string | null>(null);
+  /** The batch this file was last checked as; checking it again replaces that one. */
+  const [fileBatch, setFileBatch] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Set at once, so a second click before the page redraws does nothing.
+  const running = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const startLoad = useLatestRequest();
+  const startFile = useLatestRequest();
+  // Choices are saved when the rows are checked; a checked file is kept under Past imports.
+  useUnsavedChanges(file !== null && staged === null);
+
   const load = useCallback(async () => {
+    const isLatest = startLoad();
     setLoadError(null);
     try {
       const [loadedCategories, loadedBatches] = await Promise.all([fetchImportCategories(), fetchImportBatches()]);
+      if (!isLatest()) return;
       setCategories(loadedCategories);
       setBatches(loadedBatches);
     } catch (err) {
-      setLoadError(errorMessage(err));
+      if (isLatest()) setLoadError(errorMessage(err));
     }
-  }, []);
+  }, [startLoad]);
 
   useEffect(() => {
     void load();
@@ -83,21 +97,26 @@ export function ImportPage() {
 
   async function chooseFile(picked: File | undefined) {
     if (!picked || !categories) return;
+    // Only the last file chosen counts, however long an earlier one takes to read.
+    const isLatest = startFile();
+    setReading(true);
     setError(null);
     setNotice(null);
     try {
       const { text, fromWindows } = decodeCsv(await picked.arrayBuffer());
       const parsed = parseCsv(text);
+      if (!isLatest()) return;
       if (parsed.headers.length === 0 || parsed.rows.length === 0) {
         setError(`${picked.name} has no rows to bring in.`);
         return;
       }
       const saved = await fetchSavedMapping(source, headersKey(parsed.headers));
+      if (!isLatest()) return;
       const preset = source === ADVANTAGE_SOURCE ? findPreset(parsed.headers) : undefined;
       let next: ImportMapping;
       let startedFrom: string;
       if (saved && saved.kind === kind) {
-        next = fitMapping(saved, parsed.headers);
+        next = fitMapping(saved, parsed, categories);
         startedFrom = 'the choices saved last time for files like this';
       } else if (preset && kind === 'product') {
         next = mappingFromPreset(preset, parsed.headers, categories);
@@ -107,12 +126,35 @@ export function ImportPage() {
         startedFrom = 'columns named like AceStock’s fields';
       }
       setFile({ name: picked.name, parsed, startedFrom });
-      setMapping(next);
-      if (fromWindows) {
-        setNotice(`${picked.name} isn’t saved as UTF-8, so it was read as a Windows file. Check that accented letters look right.`);
-      }
+      setMapping(withSuggestedValues(next, parsed, categories));
+      setFileBatch(null);
+      const notes = [
+        fromWindows
+          ? `${picked.name} isn’t saved as UTF-8, so it was read as a Windows file. Check that accented letters look right.`
+          : null,
+        unevenRowsNote(parsed.unevenRows),
+      ].filter((note) => note !== null);
+      setNotice(notes.length > 0 ? notes.join(' ') : null);
+    } catch (err) {
+      if (isLatest()) setError(errorMessage(err));
+    } finally {
+      if (isLatest()) setReading(false);
+    }
+  }
+
+  /** One action at a time: its error is shown, and the page stays busy until it ends. */
+  async function run(action: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      running.current = false;
+      setBusy(false);
     }
   }
 
@@ -120,14 +162,13 @@ export function ImportPage() {
     setFile(null);
     setMapping(null);
     setStaged(null);
+    setFileBatch(null);
     setError(null);
   }
 
   async function check() {
     if (!file || !mapping || problems.length > 0) return;
-    setBusy(true);
-    setError(null);
-    try {
+    await run(async () => {
       await saveMapping(source, headersKey(file.parsed.headers), mapping);
       const { batchId } = await stageImport({
         source,
@@ -138,12 +179,18 @@ export function ImportPage() {
         rows,
       });
       setStaged(batchId);
+      setFileBatch(batchId);
+      // The same file checked with the old choices: it must not be brought in
+      // as well. If cancelling fails it stays listed, with its own Cancel.
+      if (fileBatch) await cancelImport(fileBatch).catch(() => undefined);
       await load();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
+    });
+  }
+
+  /** The batch is finished: back to the file if it was another one, else start again. */
+  function closeBatch(batchId: string) {
+    if (batchId === fileBatch) startOver();
+    else setStaged(null);
   }
 
   async function post(batchId: string, errors: number) {
@@ -156,18 +203,12 @@ export function ImportPage() {
       confirmLabel: 'Bring them in',
     });
     if (!ok) return;
-    setBusy(true);
-    setError(null);
-    try {
+    await run(async () => {
       const summary = await postImport(batchId, errors > 0);
       setNotice(`Brought in: ${summaryText(summary)}.`);
-      startOver();
+      closeBatch(batchId);
       await load();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   async function cancel(batchId: string) {
@@ -179,16 +220,12 @@ export function ImportPage() {
       tone: 'danger',
     });
     if (!ok) return;
-    setBusy(true);
-    try {
+    await run(async () => {
       await cancelImport(batchId);
       if (batchId === staged) setStaged(null);
+      if (batchId === fileBatch) setFileBatch(null);
       await load();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   if (loadError) {
@@ -235,6 +272,7 @@ export function ImportPage() {
               <select
                 aria-label="Import from"
                 value={source}
+                disabled={reading}
                 onChange={(e) => {
                   setSource(e.target.value);
                   if (e.target.value === ADVANTAGE_SOURCE) setKind('product');
@@ -253,6 +291,7 @@ export function ImportPage() {
               <select
                 aria-label="What's in the file"
                 value={kind}
+                disabled={reading}
                 onChange={(e) => setKind(e.target.value === 'customer' ? 'customer' : 'product')}
                 className="w-full rounded-md border border-slate-300 px-2 py-1.5"
               >
@@ -267,10 +306,16 @@ export function ImportPage() {
               type="file"
               accept=".csv,text/csv"
               aria-label="CSV file"
-              onChange={(e) => void chooseFile(e.target.files?.[0])}
+              onChange={(e) => {
+                const picked = e.target.files?.[0];
+                void chooseFile(picked);
+                // So the same file can be chosen again once it's been fixed.
+                e.target.value = '';
+              }}
               className="block w-full text-sm"
             />
           </label>
+          {reading && <p className="text-sm text-slate-500">Reading the file…</p>}
           {source === ADVANTAGE_SOURCE && (
             <p className="text-xs text-slate-500">
               AdvantageServer&apos;s racquet, demo racquet, string, shoe, clothing and other-product lists are recognised
@@ -289,7 +334,12 @@ export function ImportPage() {
               Choose another file
             </button>
           </div>
-          <ColumnChooser parsed={file.parsed} mapping={mapping} categories={categories} onChange={setMapping} />
+          <ColumnChooser
+            parsed={file.parsed}
+            mapping={mapping}
+            categories={categories}
+            onChange={(next) => setMapping(withSuggestedValues(next, file.parsed, categories))}
+          />
           {problems.length > 0 && (
             <ul className="list-disc space-y-1 pl-5 text-sm text-amber-800">
               {problems.map((problem) => (

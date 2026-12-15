@@ -2,9 +2,11 @@ import type { ParsedCsv } from '../../lib/csvParse';
 import type { ImportCategory } from '../../lib/imports';
 import {
   attributeKey,
-  distinctValues,
+  categoryValues,
+  dropdownOptions,
   fieldsFor,
-  suggestOption,
+  mappedCategoryFields,
+  ownValue,
   valuesToMatch,
   type ColumnChoice,
   type ImportMapping,
@@ -34,32 +36,12 @@ function choiceValue(choice: ColumnChoice): string {
   }
 }
 
-/** The fields of every category the rows go in, by name, with their dropdown choices merged. */
-function categoryFields(mapping: ImportMapping, categories: readonly ImportCategory[]) {
-  const names =
-    mapping.category.mode === 'fixed' ? [mapping.category.name] : Object.values(mapping.category.values);
-  const fields = new Map<string, { name: string; options: string[] | null }>();
-  for (const category of categories.filter((c) => names.includes(c.name))) {
-    for (const field of category.fields) {
-      const known = fields.get(field.name);
-      const options = field.value_type === 'enum' ? field.options : null;
-      fields.set(field.name, {
-        name: field.name,
-        options: known?.options && options ? [...new Set([...known.options, ...options])] : (known?.options ?? options),
-      });
-    }
-  }
-  return [...fields.values()];
-}
-
 // The admin's choices for an import (6E): where the products go, what each
 // column of the file becomes, and how a dropdown field's values are renamed.
 export function ColumnChooser({ parsed, mapping, categories, onChange }: ColumnChooserProps) {
   const isProduct = mapping.kind === 'product';
-  const fields = categoryFields(mapping, categories);
-  const enumOptions = Object.fromEntries(
-    fields.filter((f) => f.options !== null).map((f) => [f.name, f.options as string[]]),
-  );
+  const fields = mappedCategoryFields(mapping, categories);
+  const enumOptions = dropdownOptions(fields);
 
   function setColumn(header: string, value: string) {
     let choice: ColumnChoice = { type: 'skip' };
@@ -98,10 +80,9 @@ export function ColumnChooser({ parsed, mapping, categories, onChange }: ColumnC
       onChange({ ...mapping, category: { mode: 'fixed', name: '' } });
       return;
     }
-    const values = Object.fromEntries(
-      distinctValues(parsed, column).map((value) => [value, suggestOption(value, categories.map((c) => c.name)) ?? '']),
-    );
-    onChange({ ...mapping, category: { mode: 'column', column, values } });
+    // Another column's values mean something else, so earlier matches don't carry over.
+    const fresh: ImportMapping = { ...mapping, category: { mode: 'fixed', name: '' } };
+    onChange({ ...mapping, category: { mode: 'column', column, values: categoryValues(parsed, column, fresh, categories) } });
   }
 
   function setCategoryForValue(value: string, picked: string) {
@@ -112,10 +93,10 @@ export function ColumnChooser({ parsed, mapping, categories, onChange }: ColumnC
   }
 
   function setValueMap(field: string, value: string, picked: string) {
-    const current = { ...(mapping.valueMaps[field] ?? {}) };
-    if (picked === '__add') delete current[value];
-    else current[value] = picked === '__blank' ? null : picked;
-    onChange({ ...mapping, valueMaps: { ...mapping.valueMaps, [field]: current } });
+    // Added as it is: kept as itself, so it isn't matched to a similar choice again.
+    const chosen = picked === '__add' ? value : picked === '__blank' ? null : picked;
+    const current = ownValue(mapping.valueMaps, field) ?? {};
+    onChange({ ...mapping, valueMaps: { ...mapping.valueMaps, [field]: { ...current, [value]: chosen } } });
   }
 
   function toggleNewCategorySerialized(name: string, serialized: boolean) {
@@ -242,7 +223,7 @@ export function ColumnChooser({ parsed, mapping, categories, onChange }: ColumnC
             </thead>
             <tbody className="divide-y divide-slate-100">
               {parsed.headers.map((header, index) => {
-                const choice = mapping.columns[header] ?? { type: 'skip' };
+                const choice = ownValue(mapping.columns, header) ?? { type: 'skip' };
                 return (
                   <tr key={header} className="align-top">
                     <td className="py-2 pr-3 font-medium text-slate-900">{header}</td>
@@ -324,9 +305,9 @@ export function ColumnChooser({ parsed, mapping, categories, onChange }: ColumnC
           <table className="w-full text-sm">
             <tbody className="divide-y divide-slate-100">
               {values.map((value) => {
-                const mapped = mapping.valueMaps[field]?.[value];
+                const mapped = ownValue(ownValue(mapping.valueMaps, field) ?? {}, value);
                 const options = enumOptions[field] ?? [];
-                const picked = mapped === undefined ? '__add' : mapped === null ? '__blank' : mapped;
+                const picked = mapped === undefined || mapped === value ? '__add' : mapped === null ? '__blank' : mapped;
                 return (
                   <tr key={value}>
                     <td className="py-1.5 pr-3">{value}</td>

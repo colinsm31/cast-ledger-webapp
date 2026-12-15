@@ -10,10 +10,10 @@ const query = {
   eq: () => query,
   select: async () => result,
 };
-const rpc = vi.fn(async () => result);
+const rpc = vi.fn(async (..._args: unknown[]) => result);
 vi.mock('./supabase', () => ({ supabase: { from: () => query, rpc } }));
 
-const { SETUP_STEPS, fetchShopSetupStatus, isStepComplete, saveShopSetup, setupProgress, toggleCheckedStep } =
+const { SETUP_STEPS, fetchShopSetupStatus, isStepComplete, saveSetupFinished, setSetupStep, setupProgress } =
   await import('./shopSetup');
 
 describe('setup steps', () => {
@@ -36,12 +36,6 @@ describe('setup steps', () => {
       ]),
     ).toEqual({ complete: 2, total: 7 });
   });
-
-  it('ticks and unticks a step without repeats', () => {
-    expect(toggleCheckedStep(['tax'], 'staff', true)).toEqual(['tax', 'staff']);
-    expect(toggleCheckedStep(['tax', 'staff'], 'staff', true)).toEqual(['tax', 'staff']);
-    expect(toggleCheckedStep(['tax', 'staff'], 'tax', false)).toEqual(['staff']);
-  });
 });
 
 describe('loading and saving', () => {
@@ -55,11 +49,21 @@ describe('loading and saving', () => {
 
   it('reports whether a save changed the row', async () => {
     result = { data: [{ id: true }], error: null };
-    await expect(saveShopSetup({ setup_checked_steps: ['tax'] })).resolves.toBe(true);
-    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ setup_checked_steps: ['tax'] }));
+    await expect(saveSetupFinished('2026-12-15T12:00:00Z')).resolves.toBe(true);
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ setup_finished_at: '2026-12-15T12:00:00Z' }));
     result = { data: [], error: null };
-    await expect(saveShopSetup({ setup_finished_at: null })).resolves.toBe(false);
+    await expect(saveSetupFinished(null)).resolves.toBe(false);
     result = { data: null, error: new Error('boom') };
-    await expect(saveShopSetup({ setup_finished_at: null })).rejects.toThrow('boom');
+    await expect(saveSetupFinished(null)).rejects.toThrow('boom');
+  });
+
+  it('ticks just the one step', async () => {
+    result = { data: true, error: null };
+    await expect(setSetupStep('tax', true)).resolves.toBe(true);
+    expect(rpc).toHaveBeenLastCalledWith('set_setup_step', { p_step: 'tax', p_checked: true });
+    result = { data: false, error: null };
+    await expect(setSetupStep('tax', false)).resolves.toBe(false);
+    result = { data: null, error: new Error('boom') };
+    await expect(setSetupStep('tax', false)).rejects.toThrow('boom');
   });
 });

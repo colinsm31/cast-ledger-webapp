@@ -6,6 +6,7 @@
 
 import type { ParsedCsv } from './csvParse';
 import type { AttributeValueType } from '../types/domain';
+import type { ImportCategory } from './imports';
 
 export type ImportKind = 'product' | 'customer';
 
@@ -91,6 +92,11 @@ export interface NewAttribute {
 
 export type ImportRowData = Record<string, string | Record<string, string>>;
 
+/** The file's own words are the keys here, so "constructor" must not find what every object has. */
+export function ownValue<T>(record: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 const SKIP: ColumnChoice = { type: 'skip' };
 const BLANK_NUMBERS = new Set(['na', 'n/a', '-', '—', 'none']);
 
@@ -127,16 +133,48 @@ export function headersKey(headers: readonly string[]): string {
   return headers.map((header) => header.trim().toLowerCase()).join('|');
 }
 
+/** A category the shop has or the import adds, as it's written there; '' when there's none by that name. */
+function knownCategory(name: string, mapping: ImportMapping, categories: readonly ImportCategory[]): string {
+  for (const list of [categories, mapping.newCategories]) {
+    const names = list.map((category) => category.name);
+    const known = names.includes(name) ? name : suggestOption(name, names);
+    if (known !== undefined) return known;
+  }
+  return '';
+}
+
+/** The file's category values, each matched as before, or by name when it's a new one ('' = still to choose). */
+export function categoryValues(
+  parsed: ParsedCsv,
+  column: string,
+  mapping: ImportMapping,
+  categories: readonly ImportCategory[],
+): Record<string, string> {
+  const earlier = mapping.category.mode === 'column' ? mapping.category.values : {};
+  return Object.fromEntries(
+    distinctValues(parsed, column).map((value) => [value, knownCategory(ownValue(earlier, value) || value, mapping, categories)]),
+  );
+}
+
 /**
- * Saved choices written for this file's own column names: the same layout can
- * come with its headers in another case ("PRICE" for "Price").
+ * Saved choices written for this file: the same layout can come with its
+ * headers in another case ("PRICE" for "Price"), with category values the
+ * last file didn't have, or after a category was renamed or deleted.
  */
-export function fitMapping(saved: ImportMapping, headers: readonly string[]): ImportMapping {
+export function fitMapping(saved: ImportMapping, parsed: ParsedCsv, categories: readonly ImportCategory[]): ImportMapping {
+  const { headers } = parsed;
   const savedColumns = new Map(Object.entries(saved.columns).map(([header, choice]) => [headersKey([header]), choice]));
   const ownHeader = (column: string) => headers.find((header) => headersKey([header]) === headersKey([column])) ?? column;
+  const category = (): CategoryChoice => {
+    if (saved.category.mode === 'fixed') {
+      return { mode: 'fixed', name: knownCategory(saved.category.name, saved, categories) };
+    }
+    const column = ownHeader(saved.category.column);
+    return { mode: 'column', column, values: categoryValues(parsed, column, saved, categories) };
+  };
   return {
     ...saved,
-    category: saved.category.mode === 'column' ? { ...saved.category, column: ownHeader(saved.category.column) } : saved.category,
+    category: category(),
     columns: Object.fromEntries(headers.map((header) => [header, savedColumns.get(headersKey([header])) ?? SKIP])),
   };
 }
@@ -240,7 +278,7 @@ export function buildImportRows(parsed: ParsedCsv, mapping: ImportMapping): { ro
     const attributes: Record<string, string> = {};
 
     parsed.headers.forEach((header, column) => {
-      const choice = mapping.columns[header] ?? SKIP;
+      const choice = ownValue(mapping.columns, header) ?? SKIP;
       const raw = (cells[column] ?? '').trim();
       if (choice.type === 'field') {
         const info = fields.get(choice.field);
@@ -251,7 +289,7 @@ export function buildImportRows(parsed: ParsedCsv, mapping: ImportMapping): { ro
         data[choice.field] = info.joinable && current ? `${current} ${value}` : current || value;
       } else if (choice.type === 'attribute' || choice.type === 'new_attribute') {
         if (!raw) return;
-        const renamed = mapping.valueMaps[choice.name]?.[raw];
+        const renamed = ownValue(ownValue(mapping.valueMaps, choice.name) ?? {}, raw);
         const value = renamed === undefined ? raw : renamed;
         if (value !== null && value !== '') attributes[choice.name] = value;
       }
@@ -263,20 +301,47 @@ export function buildImportRows(parsed: ParsedCsv, mapping: ImportMapping): { ro
       } else {
         const columnIndex = parsed.headers.indexOf(mapping.category.column);
         const value = (cells[columnIndex] ?? '').trim();
-        data.category = (mapping.category.values[value] ?? value).trim();
+        data.category = (ownValue(mapping.category.values, value) ?? value).trim();
       }
       data.attributes = attributes;
       if (mapping.demoFrames) data.frame_status = 'demo';
     }
-    rows.push({ rowNo: index + 1, data });
+    rows.push({ rowNo: parsed.rowNumbers[index], data });
   });
   return rows;
 }
 
+export interface CategoryFieldInfo {
+  name: string;
+  /** A dropdown's choices; null for other kinds of field. */
+  options: string[] | null;
+}
+
+/** The fields of every category the rows go in, by name, with their dropdown choices merged. */
+export function mappedCategoryFields(mapping: ImportMapping, categories: readonly ImportCategory[]): CategoryFieldInfo[] {
+  const names = mappedCategoryNames(mapping);
+  const fields = new Map<string, CategoryFieldInfo>();
+  for (const category of categories.filter((c) => names.includes(c.name))) {
+    for (const field of category.fields) {
+      const known = fields.get(field.name);
+      const options = field.value_type === 'enum' ? field.options : null;
+      fields.set(field.name, {
+        name: field.name,
+        options: known?.options && options ? [...new Set([...known.options, ...options])] : (known?.options ?? options),
+      });
+    }
+  }
+  return [...fields.values()];
+}
+
+/** Each dropdown field's choices, by field name. */
+export function dropdownOptions(fields: readonly CategoryFieldInfo[]): Record<string, string[]> {
+  return Object.fromEntries(fields.flatMap((field) => (field.options ? [[field.name, field.options]] : [])));
+}
+
 /**
  * For each dropdown field a column fills: the file's values that aren't one
- * of the shop's choices, with a suggested match (same text, any case) or
- * undefined (added as a new choice unless the admin picks one).
+ * of the shop's choices.
  */
 export function valuesToMatch(
   parsed: ParsedCsv,
@@ -286,12 +351,36 @@ export function valuesToMatch(
   const result: { field: string; column: string; values: string[] }[] = [];
   for (const [column, choice] of Object.entries(mapping.columns)) {
     if (choice.type !== 'attribute') continue;
-    const options = enumOptions[choice.name];
+    const options = ownValue(enumOptions, choice.name);
     if (!options) continue;
     const values = distinctValues(parsed, column).filter((value) => !options.includes(value));
     if (values.length > 0) result.push({ field: choice.name, column, values });
   }
   return result;
+}
+
+/**
+ * The mapping with each dropdown value that only differs from one of the
+ * shop's choices in case or spaces ("natural" for "Natural") matched to it,
+ * unless the admin already chose something for it. A value to add as it is
+ * is kept as itself ("natural" → "natural").
+ */
+export function withSuggestedValues(
+  mapping: ImportMapping,
+  parsed: ParsedCsv,
+  categories: readonly ImportCategory[],
+): ImportMapping {
+  const options = dropdownOptions(mappedCategoryFields(mapping, categories));
+  let valueMaps = mapping.valueMaps;
+  for (const { field, values } of valuesToMatch(parsed, mapping, options)) {
+    const chosen = ownValue(valueMaps, field) ?? {};
+    const suggested = values.flatMap((value) => {
+      const match = Object.hasOwn(chosen, value) ? undefined : suggestOption(value, options[field]);
+      return match === undefined ? [] : [[value, match] as const];
+    });
+    if (suggested.length > 0) valueMaps = { ...valueMaps, [field]: { ...chosen, ...Object.fromEntries(suggested) } };
+  }
+  return valueMaps === mapping.valueMaps ? mapping : { ...mapping, valueMaps };
 }
 
 /** The shop's choice written the same way, ignoring case and spaces, if there is one. */

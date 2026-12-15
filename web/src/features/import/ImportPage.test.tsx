@@ -12,9 +12,12 @@ const categories: ImportCategory[] = [
   },
 ];
 let savedMapping: ImportMapping | null = null;
+const fetchSavedMapping = vi.fn(async (_source: string, _key: string) => savedMapping);
 const saveMapping = vi.fn(async (..._args: unknown[]) => undefined);
 const stageImport = vi.fn(async (_input: unknown) => ({ batchId: 'b1', summary: { new: 1, update: 0, skip: 0, error: 1 } }));
 const postImport = vi.fn(async (..._args: unknown[]) => ({ new: 1, update: 0, skip: 0, error: 1 }));
+const cancelImport = vi.fn(async (_batchId: string) => undefined);
+const useUnsavedChanges = vi.fn();
 const confirm = vi.fn(async () => true);
 const checkedRows: ImportRowResult[] = [
   { row_no: 1, kind: 'product', data: { brand: 'Babolat', name: 'Boost Aero' }, action: 'new', message: 'New product · 4 frames' },
@@ -25,16 +28,19 @@ vi.mock('../../lib/imports', async (importActual) => ({
   ...(await importActual<typeof import('../../lib/imports')>()),
   fetchImportCategories: async () => categories,
   fetchImportBatches: async () => [],
-  fetchSavedMapping: async () => savedMapping,
+  fetchSavedMapping: (source: string, key: string) => fetchSavedMapping(source, key),
   saveMapping: (...args: unknown[]) => saveMapping(...args),
   stageImport: (input: unknown) => stageImport(input),
   previewImport: async () => ({ new: 1, update: 0, skip: 0, error: 1 }),
   fetchImportRows: async () => checkedRows,
   postImport: (...args: unknown[]) => postImport(...args),
-  cancelImport: vi.fn(),
+  cancelImport: (batchId: string) => cancelImport(batchId),
 }));
 vi.mock('../../components/Dialog', () => ({ useDialog: () => ({ confirm }) }));
-vi.mock('../../app/BackContext', () => ({ useBack: () => undefined }));
+vi.mock('../../app/BackContext', () => ({
+  useBack: () => undefined,
+  useUnsavedChanges: (unsaved: boolean) => void useUnsavedChanges(unsaved),
+}));
 
 const { ImportPage } = await import('./ImportPage');
 
@@ -119,5 +125,77 @@ describe('ImportPage', () => {
     await screen.findByLabelText('CSV file');
     chooseFile('Name,Price\n', 'empty.csv');
     expect(await screen.findByText('empty.csv has no rows to bring in.')).toBeTruthy();
+    // It can be fixed and chosen again.
+    expect((screen.getByLabelText('CSV file') as HTMLInputElement).value).toBe('');
+    chooseFile('Name,Price\nCap,5\n', 'empty.csv');
+    expect(await screen.findByRole('button', { name: 'Check 1 row' })).toBeTruthy();
+  });
+
+  it('explains a file it can’t read, and points out rows that don’t fit the columns', async () => {
+    render(<ImportPage />);
+    await screen.findByLabelText('CSV file');
+    chooseFile('Name,Price\n"Cap,5\nHat,6\n');
+    expect(await screen.findByText(/Row 2 has a quote mark/)).toBeTruthy();
+    chooseFile('Name,Price\nCap,5,9\nHat,6\n');
+    expect(await screen.findByText(/Row 2 has more or fewer cells/)).toBeTruthy();
+  });
+
+  it('keeps the last file chosen when an earlier one answers late', async () => {
+    let answerFirst: (mapping: ImportMapping | null) => void = () => undefined;
+    fetchSavedMapping.mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)));
+    render(<ImportPage />);
+    await screen.findByLabelText('CSV file');
+    chooseFile('Name,Price\nCap,5\n', 'first.csv');
+    await waitFor(() => expect(fetchSavedMapping).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Reading the file…')).toBeTruthy();
+    chooseFile('Name,Cost\nHat,5\n', 'second.csv');
+    expect(await screen.findByText('second.csv')).toBeTruthy();
+    answerFirst(null);
+    await Promise.resolve();
+    expect(screen.queryByText('first.csv')).toBeNull();
+    expect(screen.getByText('second.csv')).toBeTruthy();
+  });
+
+  it('checks once however often it’s clicked, and a second check replaces the first', async () => {
+    render(<ImportPage />);
+    await screen.findByLabelText('CSV file');
+    chooseFile(RACQUETS_CSV);
+    const button = await screen.findByRole('button', { name: 'Check 2 rows' });
+    expect(useUnsavedChanges).toHaveBeenLastCalledWith(true);
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await screen.findByText('No name');
+    expect(stageImport).toHaveBeenCalledTimes(1);
+    expect(useUnsavedChanges).toHaveBeenLastCalledWith(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(cancelImport).not.toHaveBeenCalled();
+    stageImport.mockResolvedValueOnce({ batchId: 'b2', summary: { new: 1, update: 0, skip: 0, error: 1 } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Check 2 rows' }));
+    await waitFor(() => expect(cancelImport).toHaveBeenCalledWith('b1'));
+    await screen.findByText('No name');
+    expect(cancelImport).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays on the choices when the check fails', async () => {
+    stageImport.mockRejectedValueOnce(new Error('network down'));
+    render(<ImportPage />);
+    await screen.findByLabelText('CSV file');
+    chooseFile(RACQUETS_CSV);
+    fireEvent.click(await screen.findByRole('button', { name: 'Check 2 rows' }));
+    expect(await screen.findByText('network down')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Check 2 rows' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('matches a dropdown value in another case, and can still add it as it is', async () => {
+    categories[0].fields[0].options.push('Oversize');
+    render(<ImportPage />);
+    await screen.findByLabelText('CSV file');
+    chooseFile(RACQUETS_CSV.replace('Aero,2,', 'Aero,oversize,'));
+    const picker = (await screen.findByLabelText('grip_size value oversize')) as HTMLSelectElement;
+    expect(picker.value).toBe('Oversize');
+    fireEvent.change(picker, { target: { value: '__add' } });
+    expect((screen.getByLabelText('grip_size value oversize') as HTMLSelectElement).value).toBe('__add');
+    categories[0].fields[0].options.pop();
   });
 });
