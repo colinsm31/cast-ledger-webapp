@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { errorMessage } from '../../lib/errors';
 import { fetchSettings, parseSettingsForm, QB_ACCOUNT_FIELDS, QB_ACCOUNT_MAX, settingsToForm } from '../../lib/settings';
@@ -35,6 +36,14 @@ export function SettingsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // A link to one section (e.g. /settings#taxes from the setup checklist)
+  // scrolls to it once the form is showing.
+  const { hash } = useLocation();
+  const loaded = form !== null;
+  useEffect(() => {
+    if (loaded && hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [loaded, hash]);
 
   function update(changes: Partial<SettingsForm>) {
     setForm((current) => (current ? { ...current, ...changes } : current));
@@ -82,8 +91,16 @@ export function SettingsPage() {
     <div className="max-w-xl space-y-6">
       <h1 className="text-xl font-bold text-slate-900">Settings</h1>
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+      <section id="shop" className="scroll-mt-4 space-y-3 rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-slate-700">Shop</h2>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-slate-500">Shop name</span>
+          <input value={form.shopName} onChange={(e) => update({ shopName: e.target.value })} className={inputClass} />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-slate-500">Address and phone (one line each)</span>
+          <textarea value={form.shopAddress} onChange={(e) => update({ shopAddress: e.target.value })} rows={3} className={inputClass} />
+        </label>
         <label className="block space-y-1">
           <span className="text-xs font-medium text-slate-500">Time zone</span>
           <select value={form.timeZone} onChange={(e) => update({ timeZone: e.target.value })} className={inputClass}>
@@ -97,7 +114,7 @@ export function SettingsPage() {
         <p className="text-xs text-slate-400">Business days (cash drawers and the end-of-day close) follow this time zone.</p>
       </section>
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+      <section id="taxes" className="scroll-mt-4 space-y-3 rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-slate-700">Taxes</h2>
         <label className="block space-y-1">
           <span className="text-xs font-medium text-slate-500">Sales tax rate (%)</span>
@@ -110,7 +127,7 @@ export function SettingsPage() {
         <p className="text-xs text-slate-400">Products are always taxed at this rate; gift card loads are never taxed.</p>
       </section>
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+      <section id="stringing" className="scroll-mt-4 space-y-3 rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-slate-700">Stringing</h2>
         <label className="block space-y-1">
           <span className="text-xs font-medium text-slate-500">Base labor charge</span>
@@ -186,16 +203,8 @@ export function SettingsPage() {
         </p>
       </section>
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+      <section id="receipts" className="scroll-mt-4 space-y-3 rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-slate-700">Receipts</h2>
-        <label className="block space-y-1">
-          <span className="text-xs font-medium text-slate-500">Shop name</span>
-          <input value={form.shopName} onChange={(e) => update({ shopName: e.target.value })} className={inputClass} />
-        </label>
-        <label className="block space-y-1">
-          <span className="text-xs font-medium text-slate-500">Address and phone (one line each)</span>
-          <textarea value={form.shopAddress} onChange={(e) => update({ shopAddress: e.target.value })} rows={3} className={inputClass} />
-        </label>
         <label className="block space-y-1">
           <span className="text-xs font-medium text-slate-500">Return policy</span>
           <textarea value={form.returnPolicy} onChange={(e) => update({ returnPolicy: e.target.value })} rows={3} className={inputClass} />
@@ -204,7 +213,7 @@ export function SettingsPage() {
           <span className="text-xs font-medium text-slate-500">Footer</span>
           <input value={form.receiptFooter} onChange={(e) => update({ receiptFooter: e.target.value })} className={inputClass} placeholder="Thanks for playing!" />
         </label>
-        <p className="text-xs text-slate-400">Printed on every receipt. Leave a line empty to leave it off.</p>
+        <p className="text-xs text-slate-400">Printed on every receipt with the shop&apos;s name and address. Leave a line empty to leave it off.</p>
       </section>
 
       <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
@@ -287,7 +296,9 @@ export function SettingsPage() {
         {saving ? 'Saving…' : 'Save settings'}
       </button>
 
-      <DrawersSettings />
+      <div id="drawers" className="scroll-mt-4">
+        <DrawersSettings />
+      </div>
     </div>
   );
 }

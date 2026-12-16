@@ -6,7 +6,7 @@ let result: { data: unknown; error: unknown } = { data: null, error: null };
 const query = { select: () => query, eq: () => query, maybeSingle: async () => result };
 vi.mock('./supabase', () => ({ supabase: { from: () => query } }));
 
-const { fetchSettings, parseSettingsForm, settingsToForm } = await import('./settings');
+const { cashNeedsOpenDrawer, fetchSettings, parseSettingsForm, settingsToForm } = await import('./settings');
 
 const saved: Settings = {
   tax_rate: 8.25,
@@ -39,6 +39,8 @@ const saved: Settings = {
   cash_needs_drawer: true,
   status_link_base_url: 'https://shop.example.com',
   status_link_days: 30,
+  setup_finished_at: null,
+  setup_checked_steps: [],
 };
 
 function form(changes: Partial<SettingsForm>): SettingsForm {
@@ -46,8 +48,9 @@ function form(changes: Partial<SettingsForm>): SettingsForm {
 }
 
 describe('parseSettingsForm', () => {
-  it('round-trips saved settings', () => {
-    expect(parseSettingsForm(settingsToForm(saved))).toEqual({ settings: saved });
+  it('round-trips saved settings, leaving the setup checklist\'s own fields alone', () => {
+    const { setup_finished_at: _finished, setup_checked_steps: _checked, ...formValues } = saved;
+    expect(parseSettingsForm(settingsToForm(saved))).toEqual({ settings: formValues });
   });
 
   it('suggests the browser\'s time zone until one is set, and needs one to save', () => {
@@ -209,5 +212,14 @@ describe('fetchSettings', () => {
     );
     result = { data: null, error: null };
     await expect(fetchSettings()).rejects.toThrow('the settings row is missing');
+  });
+});
+
+describe('cashNeedsOpenDrawer', () => {
+  it('needs both the setting and the time zone', () => {
+    expect(cashNeedsOpenDrawer({ cash_needs_drawer: true, time_zone: 'UTC' })).toBe(true);
+    expect(cashNeedsOpenDrawer({ cash_needs_drawer: true, time_zone: null })).toBe(false);
+    expect(cashNeedsOpenDrawer({ cash_needs_drawer: false, time_zone: 'UTC' })).toBe(false);
+    expect(cashNeedsOpenDrawer(null)).toBe(false);
   });
 });

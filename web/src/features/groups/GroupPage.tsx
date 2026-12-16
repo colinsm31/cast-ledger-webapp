@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { errorMessage } from '../../lib/errors';
@@ -40,6 +40,8 @@ export function GroupPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Whether anything was typed while a save was on its way.
+  const editedSinceSave = useRef(false);
 
   // Members load on their own, so adding or removing one never resets
   // unsaved edits to the group (review #7).
@@ -80,6 +82,7 @@ export function GroupPage() {
   function change(changes: Partial<GroupForm>) {
     setForm((current) => (current ? { ...current, ...changes } : current));
     setNotice(null);
+    editedSinceSave.current = true;
   }
 
   async function save() {
@@ -91,6 +94,7 @@ export function GroupPage() {
     }
     setSaving(true);
     setError(null);
+    editedSinceSave.current = false;
     if (isNew) {
       const id = crypto.randomUUID();
       const { error: err } = await supabase.from('customer_groups').insert({ id, ...parsed.group });
@@ -103,7 +107,9 @@ export function GroupPage() {
     setSaving(false);
     if (err) setError(groupSaveError(err));
     else if (!data || data.length === 0) setError('The group wasn\'t saved: only admins can change groups.');
-    else {
+    else if (editedSinceSave.current) {
+      setNotice('Saved, but not what you changed since: save again to keep it.');
+    } else {
       setForm((current) => (current ? { ...current, name: parsed.group.name, notes: parsed.group.notes ?? '' } : current));
       setNotice('Saved.');
     }

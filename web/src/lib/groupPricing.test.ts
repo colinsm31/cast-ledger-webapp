@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyGroupPrices, bestGroupPrice, groupDiscountEachCents, type PricingGroup } from './groupPricing';
+import { applyGroupPrices, bestGroupPrice, groupDiscountEachCents, type PricingGroup, withGroupPricesOn } from './groupPricing';
 
 const kim: PricingGroup = { id: 'g1', name: 'Kim Academy', is_active: true, product_discount_percent: 10, stringing_labor_price: 15 };
 const lions: PricingGroup = { id: 'g2', name: 'Lions', is_active: true, product_discount_percent: 15, stringing_labor_price: null };
@@ -73,5 +73,14 @@ describe('applyGroupPrices', () => {
   it('changes nothing without groups', () => {
     const [line] = applyGroupPrices([{ productId: 'p', price: '20', discount: '0.05' }], []);
     expect(line).toMatchObject({ groupId: undefined, discount: '0.05' });
+  });
+});
+
+describe('withGroupPricesOn', () => {
+  it('puts back the group prices taken off, and leaves other tickets alone', () => {
+    const lines = [{ key: 'a', noGroupPrice: true }, { key: 'b' }];
+    expect(withGroupPricesOn(lines).every((line) => !line.noGroupPrice)).toBe(true);
+    const untouched = [{ key: 'a', noGroupPrice: false }];
+    expect(withGroupPricesOn(untouched)).toBe(untouched);
   });
 });

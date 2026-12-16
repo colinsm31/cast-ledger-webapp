@@ -4,6 +4,7 @@ import { errorMessage } from './errors';
 import { hasSubCent } from './money';
 import { browserTimeZone } from './reportPeriod';
 import { STATUS_LINK_BASE_PATTERN } from './jobStatus';
+import type { SetupStepKey } from './shopSetup';
 
 /** The QuickBooks account each daily-summary figure posts to (0101). */
 export const QB_ACCOUNT_FIELDS = [
@@ -56,6 +57,10 @@ export interface Settings extends QbAccounts {
   status_link_base_url: string | null;
   /** Days a job link keeps working after pickup or cancel (0135). */
   status_link_days: number;
+  /** When an admin finished the setup checklist (0140); null = still offered on Home. */
+  setup_finished_at: string | null;
+  /** Setup steps an admin ticked off by hand (0141). */
+  setup_checked_steps: SetupStepKey[];
 }
 
 interface SettingsRow extends QbAccounts {
@@ -81,6 +86,8 @@ interface SettingsRow extends QbAccounts {
   cash_needs_drawer: boolean;
   status_link_base_url: string | null;
   status_link_days: number;
+  setup_finished_at: string | null;
+  setup_checked_steps: SetupStepKey[] | null;
 }
 
 /**
@@ -123,6 +130,8 @@ export async function fetchSettings(): Promise<Settings> {
     cash_needs_drawer: r.cash_needs_drawer,
     status_link_base_url: r.status_link_base_url ?? null,
     status_link_days: r.status_link_days,
+    setup_finished_at: r.setup_finished_at ?? null,
+    setup_checked_steps: r.setup_checked_steps ?? [],
     ...pickQbAccounts(r),
   };
 }
@@ -255,7 +264,10 @@ export function settingsToForm(settings: Settings): SettingsForm {
 }
 
 /** The settings to save, or a message saying what's wrong with the form. */
-export function parseSettingsForm(form: SettingsForm): { settings: Settings } | { error: string } {
+/** What the Settings form saves: everything but the setup checklist's own fields (0140–0141). */
+export type SettingsFormValues = Omit<Settings, 'setup_finished_at' | 'setup_checked_steps'>;
+
+export function parseSettingsForm(form: SettingsForm): { settings: SettingsFormValues } | { error: string } {
   const taxRate = form.taxRate.trim();
   if (!PLAIN_NUMBER.test(taxRate) || Number(taxRate) > 100) {
     return { error: 'Sales tax rate: enter a number from 0 to 100, like 8.25.' };

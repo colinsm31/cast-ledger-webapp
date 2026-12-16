@@ -40,6 +40,11 @@ export function groupDiscountEachCents(line: GroupPricedLineInput, group: Pricin
   return 0;
 }
 
+/** The lines with every group price the cashier took off put back on (the same array when none was). */
+export function withGroupPricesOn<Line extends { noGroupPrice?: boolean }>(lines: Line[]): Line[] {
+  return lines.some((line) => line.noGroupPrice) ? lines.map((line) => ({ ...line, noGroupPrice: false })) : lines;
+}
+
 export interface GroupPrice {
   groupId: string;
   groupName: string;
@@ -84,6 +89,9 @@ function typedDiscountCents(line: GroupPricedLineInput & { discount?: string }):
  * Each line with its best group price, unless the cashier took it off or typed
  * a discount that takes more off. The typed discount is never changed: while
  * the group's price is used it isn't sent (the server refuses both on one line).
+ * A typed discount that takes more off replaces the group's price, so all of
+ * it counts against the staff discount limit, not just the part beyond the
+ * group's: the cashier chose it, and the sale records it as theirs.
  */
 export function applyGroupPrices<L extends GroupPricedLineInput & { discount?: string }>(
   lines: L[],

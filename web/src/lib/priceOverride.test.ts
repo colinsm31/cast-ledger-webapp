@@ -60,6 +60,11 @@ describe('applyServerListPrices', () => {
     });
   });
 
+  it('keeps a group price the cashier took off when a held ticket comes back', () => {
+    const held = JSON.parse(JSON.stringify([{ ...overgrip, noGroupPrice: true, discount: '0.1' }])) as (typeof overgrip & { noGroupPrice: boolean })[];
+    expect(applyServerListPrices(held, [22]).lines[0]).toMatchObject({ noGroupPrice: true, discount: '0.1', listPrice: 22 });
+  });
+
   it('fills in the list price of a ticket held before they were kept', () => {
     expect(applyServerListPrices([{ label: 'Held', price: '15' }], [20])).toEqual({
       lines: [{ label: 'Held', price: '15', listPrice: 20 }],

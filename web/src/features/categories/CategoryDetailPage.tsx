@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import type { AttributeDef, AttributeValueType, Category } from '../../types/domain';
 import { errorMessage } from '../../lib/errors';
 import { Spinner } from '../../components/Spinner';
 import { useBack } from '../../app/BackContext';
+import { useDialog } from '../../components/Dialog';
+import { useAuth } from '../../auth/AuthContext';
+import { STRINGS_CATEGORY, attributeDeleteError, categoryDeleteError } from '../../lib/categoryNames';
 import {
   duplicateEnumValue,
   enumValueChanges,
@@ -33,6 +36,9 @@ function enumList(def: AttributeDef): string[] {
 export function CategoryDetailPage() {
   const { categoryId } = useParams<{ categoryId: string }>();
   useBack('/categories');
+  const navigate = useNavigate();
+  const { confirm } = useDialog();
+  const { refreshRole } = useAuth();
   const [category, setCategory] = useState<Category | null>(null);
   const [attributes, setAttributes] = useState<AttributeDef[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -63,19 +69,49 @@ export function CategoryDetailPage() {
     void load();
   }, [load]);
 
+  // Nothing deleted and no error: it's already gone, or this account is no
+  // longer an admin (the role is read again, so the page catches up).
+  async function nothingDeleted(what: string) {
+    setError(`The ${what} wasn't deleted: it may already be gone, or only admins can delete it.`);
+    await refreshRole();
+  }
+
   async function deleteAttribute(id: string) {
     setError(null);
-    const { error: err } = await supabase.from('attribute_defs').delete().eq('id', id);
+    const { data, error: err } = await supabase.from('attribute_defs').delete().eq('id', id).select('id');
     if (err) {
-      const message = errorMessage(err);
-      setError(
-        message.toLowerCase().includes('foreign key') || message.includes('23503')
-          ? "Can't delete an attribute that's in use by products."
-          : message,
-      );
+      setError(attributeDeleteError(errorMessage(err)));
+      return;
+    }
+    if (!data || data.length === 0) {
+      await nothingDeleted('attribute');
       return;
     }
     await load();
+  }
+
+  // Only a category no product uses can go (products refuse to lose theirs);
+  // its attributes go with it. Mostly for starter categories a shop won't use.
+  async function deleteCategory() {
+    if (!category) return;
+    const ok = await confirm({
+      title: `Delete ${category.name}?`,
+      message: 'The category and its attributes are removed. A category that has products can\'t be deleted.',
+      confirmLabel: 'Delete category',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setError(null);
+    const { data, error: err } = await supabase.from('categories').delete().eq('id', category.id).select('id');
+    if (err) {
+      setError(categoryDeleteError(errorMessage(err)));
+      return;
+    }
+    if (!data || data.length === 0) {
+      await nothingDeleted('category');
+      return;
+    }
+    navigate('/categories');
   }
 
   function startRename() {
@@ -131,9 +167,18 @@ export function CategoryDetailPage() {
         ) : (
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">{category.name}</h1>
-            <button onClick={startRename} className="text-xs text-blue-600 hover:underline">
-              Rename
-            </button>
+            {category.name === STRINGS_CATEGORY ? (
+              <span className="text-xs text-slate-500">String jobs use this category, so it can&apos;t be renamed or deleted.</span>
+            ) : (
+              <>
+                <button onClick={startRename} className="text-xs text-blue-600 hover:underline">
+                  Rename
+                </button>
+                <button onClick={() => void deleteCategory()} className="text-xs text-red-600 hover:underline">
+                  Delete
+                </button>
+              </>
+            )}
           </div>
         )}
         <p className="text-sm text-slate-500">Attributes for this category.</p>
