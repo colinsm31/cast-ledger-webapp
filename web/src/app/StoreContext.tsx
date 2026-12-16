@@ -99,7 +99,7 @@ function ChooseStore({ stores, onChoose }: { stores: Location[]; onChoose: (loca
     <div className="flex min-h-screen items-center justify-center p-6">
       <section className="w-full max-w-md space-y-3 rounded-xl border border-slate-200 bg-white p-6">
         <h1 className="text-lg font-semibold text-slate-900">Which store is this device in?</h1>
-        <p className="text-sm text-slate-500">It's remembered here. You can switch from the top bar later.</p>
+        <p className="text-sm text-slate-500">It's remembered here. You can switch later at the top of any screen.</p>
         <div className="flex flex-wrap gap-2">
           {stores.map((store) => (
             <button

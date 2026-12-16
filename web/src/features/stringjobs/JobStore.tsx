@@ -10,10 +10,13 @@ import type { StringJob } from '../../types/domain';
 export function JobStore({
   job,
   disabled,
+  missingStrings,
   onMoved,
 }: {
   job: Pick<StringJob, 'id' | 'location_id' | 'status'>;
   disabled: boolean;
+  /** The job's strings that its store has none of. */
+  missingStrings: string[];
   onMoved: () => Promise<void>;
 }) {
   const { stores, hasSeveral } = useStore();
@@ -53,6 +56,11 @@ export function JobStore({
               Move to {store.name}
             </button>
           ))}
+      {job.status === 'entered' && missingStrings.length > 0 && (
+        <p className="w-full text-amber-700">
+          {here?.name ?? 'This store'} has no {missingStrings.join(' or ')} available for this job.
+        </p>
+      )}
       {error && <p className="w-full text-red-600">{error}</p>}
     </div>
   );

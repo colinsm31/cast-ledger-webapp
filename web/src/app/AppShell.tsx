@@ -93,7 +93,6 @@ export function AppShell() {
             </nav>
           </div>
           <div className="flex items-center gap-4">
-            <StoreSwitcher hasTicket={Boolean(heldSale)} />
             <NavLink to="/account" className={navLinkClass}>
               My account
             </NavLink>
@@ -106,6 +105,7 @@ export function AppShell() {
           </div>
         </div>
       </header>
+      <StoreSwitcher hasTicket={Boolean(heldSale)} />
       {/* A reminder, not a block: new accounts start on an admin-given password. */}
       {usesTemporaryPassword(user?.user_metadata) && location.pathname !== '/account' && (
         <div className="border-b border-amber-300 bg-amber-50">

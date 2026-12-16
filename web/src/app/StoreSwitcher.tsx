@@ -2,8 +2,8 @@ import { useConfirmLeave } from './BackContext';
 import { useStore } from './StoreContext';
 import { useDialog } from '../components/Dialog';
 
-// The store this device is in, in the top bar, with a way to switch. Hidden
-// while the shop has one store.
+// The store this device is in, in a strip under the top bar, with a way to
+// switch. Hidden while the shop has one store.
 export function StoreSwitcher({ hasTicket }: { hasTicket: boolean }) {
   const { store, stores, hasSeveral, switchStore } = useStore();
   const { confirm } = useDialog();
@@ -24,17 +24,21 @@ export function StoreSwitcher({ hasTicket }: { hasTicket: boolean }) {
   }
 
   return (
-    <select
-      aria-label="This device's store"
-      value={store.id}
-      onChange={(event) => void choose(event.target.value)}
-      className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm font-medium text-slate-700"
-    >
-      {stores.map((option) => (
-        <option key={option.id} value={option.id}>
-          {option.name}
-        </option>
-      ))}
-    </select>
+    <div className="border-b border-slate-200 bg-white">
+      <label className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-1.5 text-sm text-slate-600">
+        This device&apos;s store
+        <select
+          value={store.id}
+          onChange={(event) => void choose(event.target.value)}
+          className="rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-sm font-medium text-slate-700"
+        >
+          {stores.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
   );
 }

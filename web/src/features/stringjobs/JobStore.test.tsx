@@ -11,8 +11,10 @@ vi.mock('../../lib/locations', () => ({ moveStringJob: (...args: unknown[]) => m
 const { JobStore } = await import('./JobStore');
 
 const onMoved = vi.fn(async () => {});
-const show = (status: 'entered' | 'complete', location_id = 'main') =>
-  render(<JobStore job={{ id: 'j1', location_id, status }} disabled={false} onMoved={onMoved} />);
+const show = (status: 'entered' | 'complete', location_id = 'main', missingStrings: string[] = []) =>
+  render(
+    <JobStore job={{ id: 'j1', location_id, status }} disabled={false} missingStrings={missingStrings} onMoved={onMoved} />,
+  );
 
 afterEach(() => {
   cleanup();
@@ -45,4 +47,12 @@ it('only names the store once the job is strung, even a closed one', () => {
   show('complete', 'gone');
   expect(screen.getByText('A closed store')).toBeTruthy();
   expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('warns when the store has none of a waiting job\'s strings', () => {
+  show('entered', 'east', ['Volkl Cyclone']);
+  expect(screen.getByText('Eastside has no Volkl Cyclone available for this job.')).toBeTruthy();
+  cleanup();
+  show('complete', 'east', ['Volkl Cyclone']);
+  expect(screen.queryByText(/available for this job/)).toBeNull();
 });

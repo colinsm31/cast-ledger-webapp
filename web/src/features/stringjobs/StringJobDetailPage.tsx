@@ -521,7 +521,12 @@ export function StringJobDetailPage() {
         </p>
       </div>
 
-      <JobStore job={job} disabled={busy || editing} onMoved={reload} />
+      <JobStore
+        job={job}
+        disabled={busy || editing}
+        missingStrings={editing ? [] : unavailable.map((string) => string.label)}
+        onMoved={reload}
+      />
 
       {/* A paid job's strings can change for a charge or give-back, which may be cash. */}
       {job.paid_sale_id && status === 'entered' && (
