@@ -7,6 +7,8 @@ import { CustomerLinkPanel } from './CustomerLinkPanel';
 import { RegisterDrawerNotice } from '../drawer/RegisterDrawerNotice';
 import { DayClosedNotice } from '../endofday/DayClosedNotice';
 import { fetchAllRowsResult } from '../../lib/paging';
+import { fetchAvailable } from '../../lib/locations';
+import { JobStore } from './JobStore';
 import type { Customer, CustomerRacket, StringJob, StringJobStatus } from '../../types/domain';
 import { customerName } from '../../types/domain';
 import { errorMessage } from '../../lib/errors';
@@ -147,16 +149,11 @@ export function StringJobDetailPage() {
     const isLatest = startRequest();
     setLoadError(null);
     void (async () => {
-      const [jobRes, productsRes, attrsRes, availRes] = await Promise.all([
-        supabase
-          .from('string_jobs')
-          .select(JOB_SELECT)
-          .eq('id', jobId)
-          .single(),
+      const [{ jobRes, availRes }, productsRes, attrsRes] = await Promise.all([
+        fetchJobWithAvailable(jobId),
         // Every product and its availability, not just the first 1000 (#5).
         fetchAllRowsResult('products', 'id, brand, name, attributes, categories(name)', ['brand', 'id']),
         supabase.from('attribute_defs').select('name, sort_order, categories(name)').order('sort_order'),
-        fetchAllRowsResult('product_available', 'product_id, available', 'product_id'),
       ]);
       if (!isLatest()) return;
       // Without the catalog or what's available, the strings can't be shown
@@ -205,10 +202,7 @@ export function StringJobDetailPage() {
   async function reload() {
     if (!jobId) return;
     const isLatest = startRequest();
-    const [jobRes, availRes] = await Promise.all([
-      supabase.from('string_jobs').select(JOB_SELECT).eq('id', jobId).single(),
-      fetchAllRowsResult('product_available', 'product_id, available', 'product_id'),
-    ]);
+    const { jobRes, availRes } = await fetchJobWithAvailable(jobId);
     if (!isLatest()) return;
     const failure = jobRes.error ?? availRes.error;
     if (failure) {
@@ -526,6 +520,8 @@ export function StringJobDetailPage() {
           {racket?.barcode ? ` · ${racket.barcode}` : ''}
         </p>
       </div>
+
+      <JobStore job={job} disabled={busy || editing} onMoved={reload} />
 
       {/* A paid job's strings can change for a charge or give-back, which may be cash. */}
       {job.paid_sale_id && status === 'entered' && (
@@ -899,7 +895,14 @@ function StatusBadge({ status }: { status: string }) {
 
 // MARK: - Private Helpers
 
-/** Each product's available count, from product_available rows. */
+/** A job, and what's available at its store, which is where its strings come from. */
+async function fetchJobWithAvailable(jobId: string) {
+  const jobRes = await supabase.from('string_jobs').select(JOB_SELECT).eq('id', jobId).single();
+  const job = jobRes.data as unknown as Pick<JobRow, 'location_id'> | null;
+  return { jobRes, availRes: await fetchAvailable(job?.location_id) };
+}
+
+/** Each product's available count, from fetchAvailable's rows. */
 function availabilityById(rows: unknown): Record<string, number> {
   const avail: Record<string, number> = {};
   for (const row of (rows ?? []) as { product_id: string; available: number }[]) {

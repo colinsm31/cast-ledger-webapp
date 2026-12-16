@@ -8,6 +8,7 @@ import { fromCents, toCents } from './saleMath';
 import { paymentLabel } from './paymentMethods';
 import { maskGiftCardCode, saleLineLabel, type SaleLineNameSource } from './saleLines';
 import { savedDiscountCents, savedDiscountNote, savedTicketDiscountNote, type SavedDiscountLine } from './discounts';
+import { locationAddress } from './locations';
 import { customerName } from '../types/domain';
 import type { StaffRef } from './staff';
 
@@ -15,6 +16,8 @@ import type { StaffRef } from './staff';
 export interface ReceiptSaleRow {
   id: string;
   sold_at: string;
+  /** The store that rang it up: its own address goes on the receipt (0155). */
+  locations?: { address: string | null } | null;
   subtotal: number | string;
   tax: number | string;
   tax_rate: number | string | null;
@@ -109,7 +112,7 @@ export function buildReceipt(
   const subtotal = money(sale.subtotal);
   return {
     shopName: shop.shop_name,
-    shopAddressLines: (shop.shop_address ?? '').split('\n').map((line) => line.trim()).filter(Boolean),
+    shopAddressLines: (locationAddress(sale.locations, shop.shop_address) ?? '').split('\n').map((line) => line.trim()).filter(Boolean),
     number: receiptNumber(sale.id),
     soldAt: sale.sold_at,
     servedBy: servedByName(sale.rung_by),
@@ -142,6 +145,7 @@ export function buildReceipt(
 
 const RECEIPT_SELECT = [
   'id, sold_at, subtotal, tax, tax_rate, tax_exempt_id, ticket_discount, ticket_discount_reason',
+  'locations ( address )',
   'customers ( first_name, last_name )',
   'rung_by:profiles!sales_user_id_fkey ( email )',
   'sale_lines ( qty, unit_price, price_before_discount, line_discount, ticket_discount_each, discount_reason, kind, gift_card_id, products ( brand, name, attributes ), gift_cards ( code ) )',

@@ -1,5 +1,6 @@
 // Reading demo loans (0071) with what the screens show next to them.
 import { supabase } from '../../lib/supabase';
+import { atLocation } from '../../lib/deviceStore';
 import type { Customer, DemoLoan } from '../../types/domain';
 
 type CustomerRef = Pick<Customer, 'id' | 'first_name' | 'last_name' | 'phone_number'>;
@@ -32,11 +33,9 @@ export async function fetchOpenLoansForUnits(unitIds: string[]): Promise<Map<str
   return new Map(((data ?? []) as unknown as LoanWithCustomer[]).map((loan) => [loan.product_unit_id, loan]));
 }
 
-/** Every loan still out. */
+/** Every loan still out from this store. */
 export async function fetchOpenLoans(): Promise<LoanWithFrame[]> {
-  const { data, error } = await supabase
-    .from('demo_loans')
-    .select(`*, ${CUSTOMER}, ${FRAME}`)
+  const { data, error } = await atLocation(supabase.from('demo_loans').select(`*, ${CUSTOMER}, ${FRAME}`))
     .is('back_at', null)
     .order('due_back_at', { ascending: true });
   if (error) throw error;
@@ -57,11 +56,9 @@ export async function fetchCustomerLoans(customerId: string): Promise<LoanWithFr
 /** How many checked-in demos the Returned list shows. */
 export const RETURNED_LIMIT = 100;
 
-/** Demos checked in, the latest back first. */
+/** Demos lent from this store and checked in, the latest back first. */
 export async function fetchReturnedLoans(): Promise<LoanWithFrame[]> {
-  const { data, error } = await supabase
-    .from('demo_loans')
-    .select(`*, ${CUSTOMER}, ${FRAME}`)
+  const { data, error } = await atLocation(supabase.from('demo_loans').select(`*, ${CUSTOMER}, ${FRAME}`))
     .not('back_at', 'is', null)
     .order('back_at', { ascending: false })
     .limit(RETURNED_LIMIT);

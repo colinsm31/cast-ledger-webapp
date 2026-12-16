@@ -3,6 +3,7 @@
 // like the receipt layout, since a register sits next to one drawer.
 
 import { supabase } from './supabase';
+import { atLocation, deviceLocationId } from './deviceStore';
 import { errorMessage } from './errors';
 import { formatMoney, hasSubCent, roundCents } from './money';
 import { parseNumberField } from './numberInput';
@@ -101,17 +102,25 @@ export async function fetchCashSummary(sessionId: string): Promise<DrawerCashSum
   };
 }
 
+/** This store's drawers. */
 export async function fetchDrawers(): Promise<Drawer[]> {
-  const { data, error } = await supabase.from('drawers').select('id, name, is_active').order('name');
+  const { data, error } = await atLocation(supabase.from('drawers').select('id, name, is_active')).order('name');
   if (error) throw new Error(`Couldn't load the drawers: ${errorMessage(error)}`);
   return (data ?? []) as Drawer[];
 }
 
-/** Every drawer session still open. */
+/** Every drawer session still open at this store. */
 export async function fetchOpenSessions(): Promise<DrawerSession[]> {
-  const { data, error } = await supabase.from('drawer_sessions').select(SESSION_COLUMNS).is('closed_at', null);
+  const locationId = deviceLocationId();
+  const sessions = supabase.from('drawer_sessions');
+  const { data, error } = locationId
+    ? await sessions
+        .select(`${SESSION_COLUMNS}, drawers!inner ( location_id )`)
+        .eq('drawers.location_id', locationId)
+        .is('closed_at', null)
+    : await sessions.select(SESSION_COLUMNS).is('closed_at', null);
   if (error) throw new Error(`Couldn't load the open drawers: ${errorMessage(error)}`);
-  return (data ?? []).map(toSession);
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map(toSession);
 }
 
 export async function fetchSession(sessionId: string): Promise<DrawerSession> {

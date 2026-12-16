@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
+import { atLocation } from '../../lib/deviceStore';
 import type { StringJob } from '../../types/domain';
 import { customerName } from '../../types/domain';
 import { errorMessage } from '../../lib/errors';
@@ -84,9 +85,7 @@ export function StringJobsPage({
   const shown = jobs && waitingQueue ? filterByStringer(jobs, stringerFilter) : jobs;
 
   const load = useCallback(async () => {
-    const { data, error: err } = await supabase
-      .from('string_jobs')
-      .select(SELECT)
+    const { data, error: err } = await atLocation(supabase.from('string_jobs').select(SELECT))
       .eq('status', status)
       .order('entered_at', { ascending: true });
     if (err) setError(errorMessage(err));

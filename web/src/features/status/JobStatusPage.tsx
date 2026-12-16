@@ -71,6 +71,7 @@ export function JobStatusCard({ job }: { job: JobStatus }) {
     <>
       <header className="text-center">
         <p className="text-sm font-semibold text-slate-900">{job.shop_name}</p>
+        {job.store_name && <p className="text-sm text-slate-700">{job.store_name}</p>}
         {job.shop_address && <p className="whitespace-pre-line text-xs text-slate-500">{job.shop_address}</p>}
       </header>
       <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">

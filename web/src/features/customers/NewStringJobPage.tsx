@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { fetchAllRowsResult } from '../../lib/paging';
+import { fetchAvailable } from '../../lib/locations';
 import type { Customer, CustomerRacket } from '../../types/domain';
 import { customerName } from '../../types/domain';
 import { errorMessage } from '../../lib/errors';
@@ -93,7 +94,7 @@ export function NewStringJobPage() {
           .order('entered_at', { ascending: false })
           .limit(1)
           .maybeSingle(),
-        fetchAllRowsResult('product_available', 'product_id, available', 'product_id'),
+        fetchAvailable(),
         supabase
           .from('string_jobs')
           .select('id')

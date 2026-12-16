@@ -30,6 +30,8 @@ export function DayReportView({
   report,
   layout,
   shopName,
+  storeName,
+  isCombined = false,
   closedBy,
   closedAt,
   isToday = true,
@@ -37,6 +39,10 @@ export function DayReportView({
   report: DayReport;
   layout: ReceiptLayout;
   shopName: string | null;
+  /** Which store this is, when the shop has several. */
+  storeName?: string | null;
+  /** Every store's figures together: never closed as one, so it isn't an X or a Z report. */
+  isCombined?: boolean;
   /** Set once the day is closed: this is then the Z report. */
   closedBy?: string | null;
   closedAt?: string | null;
@@ -47,7 +53,7 @@ export function DayReportView({
   const closed = Boolean(closedAt);
   // Times are written in the shop's time zone, whatever the printing device's.
   const shopTime = (iso: string) => formatDateTimeShort(iso, report.time_zone);
-  const title = closed ? 'Daily close (Z report)' : isToday ? 'Day so far (X report)' : 'Not closed (X report)';
+  const title = isCombined ? 'Daily report' : closed ? 'Daily close (Z report)' : isToday ? 'Day so far (X report)' : 'Not closed (X report)';
   return (
     <article
       aria-label="Daily report"
@@ -59,6 +65,7 @@ export function DayReportView({
     >
       <header className={thermal ? 'text-center' : ''}>
         {shopName && <p className={thermal ? 'font-bold' : 'text-lg font-bold'}>{shopName}</p>}
+        {storeName && <p className={thermal ? 'font-bold' : 'font-semibold'}>{storeName}</p>}
         <h1 className={thermal ? 'font-bold' : 'text-2xl font-bold'}>{title}</h1>
         <p>{formatBusinessDay(report.day)}</p>
         {closed && closedAt && (
@@ -67,7 +74,12 @@ export function DayReportView({
             {closedBy ? ` by ${closedBy}` : ''}
           </p>
         )}
-        {!closed && <p>Printed {shopTime(new Date().toISOString())}; not closed yet</p>}
+        {!closed && (
+          <p>
+            Printed {shopTime(new Date().toISOString())}
+            {isCombined ? '' : '; not closed yet'}
+          </p>
+        )}
       </header>
 
       <Section title="Sales" thermal={thermal}>
@@ -123,8 +135,9 @@ export function DayReportView({
       <Section title="Cash drawers" thermal={thermal}>
         {report.drawers.length === 0 && <p>No drawer was opened this day.</p>}
         {report.drawers.map((drawer) => (
-          <div key={`${drawer.drawer}-${drawer.opened_at}`} className="space-y-0.5 pb-1">
+          <div key={`${drawer.store ?? ''}-${drawer.drawer}-${drawer.opened_at}`} className="space-y-0.5 pb-1">
             <p className="font-semibold">
+              {drawer.store ? `${drawer.store}: ` : ''}
               {drawer.drawer}
               {drawer.closed_at ? '' : ' (still open)'}
             </p>

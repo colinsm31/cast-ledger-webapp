@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useBack } from '../../app/BackContext';
+import { useStore } from '../../app/StoreContext';
 import { useAuth } from '../../auth/AuthContext';
 import { useDialog } from '../../components/Dialog';
 import { LoadError } from '../../components/LoadError';
@@ -19,6 +20,7 @@ import { fetchDrawers, fetchOpenSessions, type Drawer, type DrawerSession } from
 import { errorMessage } from '../../lib/errors';
 import { useLatestRequest } from '../../lib/latestRequest';
 import { useSettings } from '../../lib/settings';
+import { AllStoresDay } from './AllStoresDay';
 
 const inputClass =
   'rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -42,6 +44,7 @@ export function EndOfDayPage() {
   useBack('/');
   const { settings, error: settingsError, reload: reloadSettings } = useSettings();
   const { isAdmin } = useAuth();
+  const { store, hasSeveral } = useStore();
   const startRequest = useLatestRequest();
   const { confirm } = useDialog();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -127,7 +130,9 @@ export function EndOfDayPage() {
       <h1 className="text-xl font-bold text-slate-900">End of day</h1>
 
       <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-        <h2 className="text-lg font-semibold text-slate-900">Today, {formatBusinessDay(today)}</h2>
+        <h2 className="text-lg font-semibold text-slate-900">
+          {hasSeveral && store ? `${store.name} today` : 'Today'}, {formatBusinessDay(today)}
+        </h2>
         {todayClose ? (
           <>
             <p className="text-sm text-green-800">
@@ -174,6 +179,8 @@ export function EndOfDayPage() {
         )}
         {error && <p className="text-sm text-red-600">{error}</p>}
       </section>
+
+      {hasSeveral && isAdmin && <AllStoresDay key={todayClose?.id ?? 'open'} today={today} shopTime={shopTime} />}
 
       {earlierOpenDays.length > 0 && (
         <section className="space-y-2 rounded-xl border border-amber-200 bg-white p-4">

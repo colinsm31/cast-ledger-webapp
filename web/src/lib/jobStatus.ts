@@ -16,6 +16,8 @@ export interface JobStatusSide {
 /** What job_status_for_link answers. */
 export interface JobStatus {
   shop_name: string;
+  /** Only when the shop has several stores (0155). */
+  store_name?: string;
   shop_address: string | null;
   time_zone: string | null;
   job_number: string;

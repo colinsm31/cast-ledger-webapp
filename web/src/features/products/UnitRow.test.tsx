@@ -21,6 +21,7 @@ afterEach(() => {
 
 const unit: ProductUnit = {
   id: 'u1',
+  location_id: 'loc-main',
   product_id: 'p1',
   barcode: 'RQ-1',
   status: 'in_stock',

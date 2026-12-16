@@ -72,6 +72,12 @@ describe('buildReceipt', () => {
     });
   });
 
+  it('uses the address of the store that rang it up, if that store has its own', () => {
+    const addressOf = (address: string | null) => buildReceipt({ ...sale, locations: { address } }, shop, cards).shopAddressLines;
+    expect(addressOf('2 East St\nSpringfield')).toEqual(['2 East St', 'Springfield']);
+    expect(addressOf(null)).toEqual(['12 Court St', 'Springfield · (555) 123-4567']);
+  });
+
   it('lists each line at what it finally cost, with its discount, and hides gift card codes', () => {
     expect(receipt.lines).toEqual([
       {

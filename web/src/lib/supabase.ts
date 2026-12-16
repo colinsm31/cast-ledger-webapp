@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { withDeviceLocation } from './deviceStore';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -18,4 +19,7 @@ export const isSupabaseConfigured = Boolean(url && anonKey);
 export const supabaseUrl = url ?? 'https://placeholder.supabase.co';
 export const supabaseAnonKey = anonKey ?? 'placeholder-anon-key';
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+// Every database request names this device's store (0152).
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  global: { fetch: withDeviceLocation(fetch) },
+});

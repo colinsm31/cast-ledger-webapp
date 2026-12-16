@@ -9,6 +9,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { displayStored } from './AttributeInput';
 import { useBack } from '../../app/BackContext';
 import { fetchAllRows } from '../../lib/paging';
+import { fetchStockHere } from '../../lib/locations';
 import { QuickAmountInput } from '../../components/QuickAmountInput';
 
 const NO_BRAND = '(No brand)';
@@ -83,7 +84,7 @@ export function ProductsListPage() {
           fetchAllRows<ProductWithCategory>('products', '*, categories(name)', 'id'),
           supabase.from('categories').select('*').order('sort_order').order('name'),
           supabase.from('attribute_defs').select('category_id, name, sort_order').order('sort_order'),
-          fetchAllRows<ProductStock>('product_stock', '*', 'product_id'),
+          fetchStockHere(),
         ]);
         // Without categories or attribute order the list can't be grouped or
         // labelled, so a failure is an error, not an empty list (#36).
