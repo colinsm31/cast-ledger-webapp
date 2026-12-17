@@ -23,10 +23,11 @@ const { rememberDrawer, rememberedDrawerId } = await import('../lib/drawers');
 // A screen that says where it is and how many times it has been clicked, so a
 // remount shows as the count starting again.
 function Screen({ hasTicket = false }: { hasTicket?: boolean }) {
-  const { store } = useStore();
+  const { store, otherStoreName } = useStore();
   const [clicks, setClicks] = useState(0);
   return (
     <>
+      <p>{`Elsewhere: ${otherStoreName('east') ?? 'no'}, ${otherStoreName('main') ?? 'no'}`}</p>
       <StoreSwitcher hasTicket={hasTicket} />
       <button onClick={() => setClicks((n) => n + 1)}>{`At ${store?.name}, ${clicks} clicks`}</button>
     </>
@@ -51,6 +52,7 @@ describe('one store', () => {
     expect(deviceLocationId()).toBe('main');
     expect(screen.queryByLabelText("This device's store")).toBeNull();
     expect(screen.queryByText('Which store is this device in?')).toBeNull();
+    expect(screen.getByText('Elsewhere: no, no')).toBeTruthy();
   });
 
   it('stays one store while another has closed', async () => {
@@ -75,6 +77,12 @@ describe('several stores', () => {
     fireEvent.click(screen.getByText('Eastside'));
     await screen.findByText('At Eastside, 0 clicks');
     expect(deviceLocationId()).toBe('east');
+  });
+
+  it('names only another store\'s records', async () => {
+    rememberLocation('main');
+    open();
+    expect(await screen.findByText('Elsewhere: Eastside, no')).toBeTruthy();
   });
 
   it('keeps a device that already had a store where it was', async () => {

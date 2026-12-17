@@ -85,6 +85,11 @@ describe('several stores', () => {
     open('/end-of-day');
     await screen.findByText(/Main store today/);
     expect(screen.queryByText('All stores today')).toBeNull();
+    cleanup();
+    open('/end-of-day/2026-11-27/report?stores=all');
+    expect(await screen.findByText('Main store')).toBeTruthy();
+    expect(screen.queryByText('All stores together')).toBeNull();
+    expect(fetchDayReport).not.toHaveBeenCalledWith('2026-11-27', null);
   });
 
   it('prints every store together, naming each drawer\'s store, or just this one', async () => {

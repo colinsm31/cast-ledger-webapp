@@ -14,6 +14,8 @@ interface StoreState {
   stores: Location[];
   /** More than one store is in use, so screens name them. */
   hasSeveral: boolean;
+  /** A record's store, named only when it isn't this device's (and there are several). */
+  otherStoreName: (locationId: string | null | undefined) => string | null;
   /** Put this device in another store. Its drawer is there, so it's chosen again. */
   switchStore: (locationId: string) => void;
 }
@@ -22,6 +24,7 @@ const StoreContext = createContext<StoreState>({
   store: null,
   stores: [],
   hasSeveral: false,
+  otherStoreName: () => null,
   switchStore: () => {},
 });
 
@@ -71,10 +74,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<StoreState>(() => {
     const stores = activeLocations(locations ?? []);
+    const hasSeveral = stores.length > 1;
     return {
       store: stores.find((location) => location.id === storeId) ?? null,
       stores,
-      hasSeveral: stores.length > 1,
+      hasSeveral,
+      otherStoreName: (locationId) =>
+        hasSeveral && locationId && locationId !== storeId
+          ? (locations ?? []).find((location) => location.id === locationId)?.name ?? null
+          : null,
       switchStore,
     };
   }, [locations, storeId, switchStore]);

@@ -103,6 +103,8 @@ export interface UnitStatusChange {
 // it's checked in.
 export interface DemoLoan {
   id: string;
+  /** The store it was lent from (0155). */
+  location_id: string;
   loan_number: number;
   product_unit_id: string;
   customer_id: string;

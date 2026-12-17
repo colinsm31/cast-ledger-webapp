@@ -33,9 +33,11 @@ export async function fetchOpenLoansForUnits(unitIds: string[]): Promise<Map<str
   return new Map(((data ?? []) as unknown as LoanWithCustomer[]).map((loan) => [loan.product_unit_id, loan]));
 }
 
-/** Every loan still out from this store. */
+/** Every loan still out, from any store: a demo can come back to either one. */
 export async function fetchOpenLoans(): Promise<LoanWithFrame[]> {
-  const { data, error } = await atLocation(supabase.from('demo_loans').select(`*, ${CUSTOMER}, ${FRAME}`))
+  const { data, error } = await supabase
+    .from('demo_loans')
+    .select(`*, ${CUSTOMER}, ${FRAME}`)
     .is('back_at', null)
     .order('due_back_at', { ascending: true });
   if (error) throw error;

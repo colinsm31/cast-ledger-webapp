@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useStore } from '../../app/StoreContext';
+import { useAuth } from '../../auth/AuthContext';
 import { LoadError } from '../../components/LoadError';
 import { PrintToolbar, usePrintLayout } from '../../components/PrintToolbar';
 import { Spinner } from '../../components/Spinner';
@@ -20,7 +21,9 @@ export function DayReportPage() {
   const { day } = useParams<{ day: string }>();
   const [searchParams] = useSearchParams();
   const { store, hasSeveral } = useStore();
-  const allStores = hasSeveral && searchParams.get('stores') === 'all';
+  const { isAdmin } = useAuth();
+  // Every store together is an admin's view (0157).
+  const allStores = hasSeveral && isAdmin && searchParams.get('stores') === 'all';
   const { settings } = useSettings();
   const { layout, choose, print } = usePrintLayout();
   const [report, setReport] = useState<DayReport | null>(null);

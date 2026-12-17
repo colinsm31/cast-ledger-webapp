@@ -106,7 +106,8 @@ describe('stock at a store', () => {
   });
 });
 
-// Each list a register works from shows its own store's rows only.
+// Each list a register works from shows its own store's rows only; demos out
+// are every store's, since one can come back to either.
 describe('lists at a store', () => {
   it('asks for this store\'s rows', async () => {
     const { fetchDrawers, fetchOpenSessions } = await import('./drawers');
@@ -126,7 +127,7 @@ describe('lists at a store', () => {
       'drawer_sessions', 'drawers.location_id=main',
       'day_closes', 'location_id=main',
       'held_tickets', 'location_id=main',
-      'demo_loans', 'location_id=main',
+      'demo_loans',
       'demo_loans', 'location_id=main',
     ]);
 
