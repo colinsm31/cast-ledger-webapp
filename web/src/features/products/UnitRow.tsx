@@ -23,6 +23,7 @@ const STATUS_STYLE: Record<ProductUnitStatus, string> = {
   demo: 'bg-amber-100 text-amber-800',
   assigned: 'bg-blue-100 text-blue-800',
   retired: 'bg-red-100 text-red-700',
+  in_transit: 'bg-violet-100 text-violet-800',
 };
 
 type HistoryRow = UnitStatusChange & { changed_by_staff: StaffRef | null };

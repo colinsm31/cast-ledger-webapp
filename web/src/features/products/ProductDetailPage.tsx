@@ -5,6 +5,7 @@ import type { ProductAvailable, ProductStock, ProductWithCategory } from '../../
 import { fetchProductStockHere } from '../../lib/locations';
 import { PriceHistory } from './PriceHistory';
 import { LastCounted } from './LastCounted';
+import { OtherStores } from './OtherStores';
 import { errorMessage } from '../../lib/errors';
 import { Spinner } from '../../components/Spinner';
 import { LoadError } from '../../components/LoadError';
@@ -175,6 +176,8 @@ export function ProductDetailPage() {
           />
         </section>
       )}
+
+      <OtherStores productId={product.id} />
 
       {/* Details */}
       <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">

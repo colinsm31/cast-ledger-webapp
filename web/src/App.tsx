@@ -49,6 +49,9 @@ import { StockCountsPage } from './features/stockcounts/StockCountsPage';
 import { StartStockCountPage } from './features/stockcounts/StartStockCountPage';
 import { StockCountPage } from './features/stockcounts/StockCountPage';
 import { ReviewStockCountPage } from './features/stockcounts/ReviewStockCountPage';
+import { TransfersPage } from './features/transfers/TransfersPage';
+import { TransferPage } from './features/transfers/TransferPage';
+import { TransferPrintPage } from './features/transfers/TransferPrintPage';
 import { JobStatusPage } from './features/status/JobStatusPage';
 import { GroupsPage } from './features/groups/GroupsPage';
 import { GroupPage } from './features/groups/GroupPage';
@@ -109,6 +112,7 @@ function Gate() {
         <Route path="/units/labels" element={<UnitLabelsPage />} />
         <Route path="/end-of-day/:day/report" element={<DayReportPage />} />
         <Route path="/purchase-orders/:poId/print" element={<PurchaseOrderPrintPage />} />
+        <Route path="/transfers/:transferId/print" element={<TransferPrintPage />} />
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
           {/* Retail screens — filled in over the next build steps. */}
@@ -134,6 +138,9 @@ function Gate() {
           <Route path="/stock-counts" element={<StockCountsPage />} />
           <Route path="/stock-counts/new" element={<StartStockCountPage />} />
           <Route path="/stock-counts/:countId" element={<StockCountPage />} />
+          <Route path="/transfers" element={<TransfersPage />} />
+          <Route path="/transfers/new" element={<TransferPage />} />
+          <Route path="/transfers/:transferId" element={<TransferPage />} />
           <Route path="/stock-counts/:countId/review" element={<RequireAdmin><ReviewStockCountPage /></RequireAdmin>} />
           <Route path="/vendors/new" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
           <Route path="/vendors/:vendorId" element={<RequireAdmin><VendorPage /></RequireAdmin>} />

@@ -70,7 +70,8 @@ export interface ProductWithCategory extends Product {
 }
 
 // One physical serialized item (e.g. an individual racket) under a product.
-export type ProductUnitStatus = 'in_stock' | 'sold' | 'demo' | 'assigned' | 'retired';
+/** in_transit: on its way to another store (0159). */
+export type ProductUnitStatus = 'in_stock' | 'sold' | 'demo' | 'assigned' | 'retired' | 'in_transit';
 
 export interface ProductUnit {
   id: string;
@@ -95,6 +96,8 @@ export interface UnitStatusChange {
   reason: string | null;
   sale_id: string | null;
   refund_id: string | null;
+  /** The transfer that sent or received it (0159). */
+  stock_transfer_id?: string | null;
   changed_by: string | null;
   changed_at: string;
 }

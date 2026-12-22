@@ -36,7 +36,9 @@ export function unitReasonProblem(reason: string): string | null {
 
 /**
  * "Received", "Sold", "Moved to demo", "Retired", "Back in stock", "Returned",
- * and for demo loans (0071) "Lent out", "Back from demo".
+ * for demo loans (0071) "Lent out", "Back from demo", and between stores
+ * (0159, 0160) "Sent", "Arrived", "Lost in transfer", "Moved to another store".
+ * The reason says which store.
  */
 export function unitChangeLabel(change: Pick<UnitStatusChange, 'from_status' | 'to_status' | 'refund_id'>): string {
   if (change.from_status === null) {
@@ -45,6 +47,9 @@ export function unitChangeLabel(change: Pick<UnitStatusChange, 'from_status' | '
   if (change.refund_id) return change.to_status === 'retired' ? 'Returned damaged, retired' : 'Returned';
   if (change.to_status === 'assigned') return 'Lent out';
   if (change.from_status === 'assigned') return change.to_status === 'retired' ? 'Back from demo, retired' : 'Back from demo';
+  if (change.to_status === 'in_transit') return 'Sent';
+  if (change.from_status === 'in_transit') return change.to_status === 'retired' ? 'Lost in transfer' : 'Arrived';
+  if (change.from_status === change.to_status) return 'Moved to another store';
   switch (change.to_status) {
     case 'sold':
       return 'Sold';
@@ -60,7 +65,9 @@ export function unitChangeLabel(change: Pick<UnitStatusChange, 'from_status' | '
 
 /** A status as words: "in stock", "out on demo" for a frame lent out. */
 export function statusText(status: ProductUnitStatus): string {
-  return status === 'assigned' ? 'out on demo' : status.replace('_', ' ');
+  if (status === 'assigned') return 'out on demo';
+  if (status === 'in_transit') return 'on the way to another store';
+  return status.replace('_', ' ');
 }
 
 /** Why a scanned frame can't go on a ticket, or null if it can. */

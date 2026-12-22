@@ -41,6 +41,14 @@ describe('unitChangeLabel', () => {
     expect(unitChangeLabel(change('assigned', 'retired'))).toBe('Back from demo, retired');
   });
 
+  it('names moves between stores (0159, 0160)', () => {
+    expect(unitChangeLabel(change('demo', 'in_transit'))).toBe('Sent');
+    expect(unitChangeLabel(change('in_transit', 'demo'))).toBe('Arrived');
+    expect(unitChangeLabel(change('in_transit', 'retired'))).toBe('Lost in transfer');
+    expect(unitChangeLabel(change('in_stock', 'in_stock'))).toBe('Moved to another store');
+    expect(statusText('in_transit')).toBe('on the way to another store');
+  });
+
   it('names a return', () => {
     expect(unitChangeLabel(change('sold', 'in_stock', 'r1'))).toBe('Returned');
     expect(unitChangeLabel(change('sold', 'retired', 'r1'))).toBe('Returned damaged, retired');
