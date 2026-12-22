@@ -7,6 +7,7 @@ const day = 24 * 60 * 60 * 1000;
 const loanRow = (n: number, dueIn: number, first: string, barcode: string) => ({
   id: `l${n}`,
   loan_number: n,
+  location_id: n === 1002 ? 'east' : 'main',
   product_unit_id: `u${n}`,
   customer_id: `c${n}`,
   out_at: new Date(Date.now() - day).toISOString(),
@@ -33,6 +34,9 @@ const query = {
 };
 vi.mock('../../lib/supabase', () => ({ supabase: { from: () => query, rpc: vi.fn() } }));
 vi.mock('../../app/BackContext', () => ({ useBack: () => {} }));
+vi.mock('../../app/StoreContext', () => ({
+  useStore: () => ({ otherStoreName: (id: string) => (id === 'east' ? 'Eastside' : null) }),
+}));
 const download = vi.fn();
 vi.mock('../../lib/csv', async (original) => ({ ...(await original<typeof import('../../lib/csv')>()), downloadCsv: (...args: unknown[]) => download(...args) }));
 
@@ -56,6 +60,8 @@ describe('DemosPage', () => {
     const numbers = screen.getAllByText(/^D100\d$/).map((el) => el.textContent);
     expect(numbers).toEqual(['D1002', 'D1001']);
     expect(screen.getByText(/Deposit: Card on file/)).toBeTruthy();
+    // Every store's demos are listed, so one can be checked in at either.
+    expect(screen.getAllByText(/^Lent from /).map((el) => el.textContent)).toEqual(['Lent from Eastside']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }));
     expect(download.mock.calls.at(-1)?.[0]).toMatch(/^demos-out_/);

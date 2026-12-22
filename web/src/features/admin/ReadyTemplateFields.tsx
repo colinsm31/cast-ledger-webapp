@@ -7,6 +7,7 @@ import {
   smsSegments,
   unknownPlaceholders,
 } from '../../lib/notifications';
+import { useStore } from '../../app/StoreContext';
 
 const inputClass =
   'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -29,7 +30,14 @@ export function ReadyTemplateFields({
   linksOn: boolean;
   onChange: (changes: Partial<SettingsForm>) => void;
 }) {
-  const values = { ...SAMPLE_READY_VALUES, shop_name: shopName.trim() || 'the shop' };
+  const { store, hasSeveral } = useStore();
+  const values = {
+    ...SAMPLE_READY_VALUES,
+    shop_name: shopName.trim() || 'the shop',
+    store: store?.name ?? SAMPLE_READY_VALUES.store,
+  };
+  // A shop with one store has no use for its name.
+  const offered = READY_PLACEHOLDERS.filter((name) => name !== 'store' || hasSeveral);
   const link = linksOn ? values.status_link : null;
   const preview = (template: string) => renderTemplate(readyTemplate(template, link), values);
   const unknown = unknownPlaceholders(`${subject} ${emailBody} ${smsBody}`);
@@ -41,7 +49,7 @@ export function ReadyTemplateFields({
       <h2 className="text-sm font-semibold text-slate-700">Ready messages</h2>
       <p className="text-xs text-slate-400">
         Sent when a string job is marked complete, to customers who opted in. You can use{' '}
-        {READY_PLACEHOLDERS.map((name) => `{${name}}`).join(', ')}.
+        {offered.map((name) => `{${name}}`).join(', ')}.
         {!linksOn && ' Customer job links are off, so a line with {status_link} is left out.'}
       </p>
       <label className="block space-y-1">

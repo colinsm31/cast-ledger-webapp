@@ -5,6 +5,7 @@ import { useDialog } from '../components/Dialog';
 import { heldSaleSummary, useHeldSale } from '../lib/heldSale';
 import { customerName } from '../types/domain';
 import { usesTemporaryPassword } from '../lib/passwordRules';
+import { StoreSwitcher } from './StoreSwitcher';
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `px-3 py-2 rounded-lg text-sm font-medium ${
@@ -104,6 +105,7 @@ export function AppShell() {
           </div>
         </div>
       </header>
+      <StoreSwitcher hasTicket={Boolean(heldSale)} />
       {/* A reminder, not a block: new accounts start on an admin-given password. */}
       {usesTemporaryPassword(user?.user_metadata) && location.pathname !== '/account' && (
         <div className="border-b border-amber-300 bg-amber-50">

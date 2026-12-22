@@ -74,6 +74,8 @@ export type ProductUnitStatus = 'in_stock' | 'sold' | 'demo' | 'assigned' | 'ret
 
 export interface ProductUnit {
   id: string;
+  /** The store the frame is in (0153). */
+  location_id: string;
   product_id: string;
   barcode: string | null;
   status: ProductUnitStatus;
@@ -101,6 +103,8 @@ export interface UnitStatusChange {
 // it's checked in.
 export interface DemoLoan {
   id: string;
+  /** The store it was lent from (0155). */
+  location_id: string;
   loan_number: number;
   product_unit_id: string;
   customer_id: string;
@@ -117,7 +121,8 @@ export interface DemoLoan {
   sale_id: string | null;
 }
 
-// On-hand + low-stock per product (from the product_stock view). Products are
+// On-hand + low-stock per product, at one store (location_stock) or at every
+// store together (product_stock). Products are
 // the stock-tracked items directly — there is no variant layer.
 export interface ProductStock {
   product_id: string;
@@ -127,7 +132,7 @@ export interface ProductStock {
 }
 
 // On-hand, committed (reserved by entered string jobs), and available on-hand
-// minus committed (from the product_available view).
+// minus committed (location_available, or product_available for every store).
 export interface ProductAvailable {
   product_id: string;
   on_hand: number;
@@ -277,6 +282,8 @@ export type StringJobStatus = 'entered' | 'complete' | 'delivered' | 'cancelled'
 
 export interface StringJob {
   id: string;
+  /** The store doing the stringing (0153). */
+  location_id: string;
   customer_racket_id: string;
   status: StringJobStatus;
 

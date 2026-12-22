@@ -2,6 +2,7 @@
 // expiring after the shop's set time. Recalling one takes it off hold, and
 // its prices are refreshed so it never rings at an old price.
 import { supabase } from './supabase';
+import { atLocation } from './deviceStore';
 import type { HeldSale } from './heldSale';
 import type { Customer } from '../types/domain';
 import { customerName } from '../types/domain';
@@ -50,13 +51,15 @@ export async function holdTicket(name: string, customerId: string | null, conten
   return data as string;
 }
 
-/** Every ticket on hold that hasn't expired, newest first. */
+/** Every ticket on hold at this store that hasn't expired, newest first. */
 export async function listHeldTickets(now = new Date()): Promise<HeldTicketRow[]> {
-  const { data, error } = await supabase
-    .from('held_tickets')
-    .select(
-      'id, name, customer_id, ticket, held_at, expires_at, held_by_staff:profiles!held_tickets_held_by_fkey ( email ), customers ( first_name, last_name )',
-    )
+  const { data, error } = await atLocation(
+    supabase
+      .from('held_tickets')
+      .select(
+        'id, name, customer_id, ticket, held_at, expires_at, held_by_staff:profiles!held_tickets_held_by_fkey ( email ), customers ( first_name, last_name )',
+      ),
+  )
     .gt('expires_at', now.toISOString())
     .order('held_at', { ascending: false });
   if (error) throw error;

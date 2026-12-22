@@ -9,6 +9,7 @@ import { Spinner } from '../../components/Spinner';
 import { LoadError } from '../../components/LoadError';
 import { EmptyState } from '../../components/EmptyState';
 import { useBack } from '../../app/BackContext';
+import { useStore } from '../../app/StoreContext';
 import { DemoLoanActions } from './DemoLoanActions';
 import { DemoHistoryList } from './DemoHistoryList';
 import { CsvButton } from '../../components/CsvButton';
@@ -55,6 +56,7 @@ export function DemosPage() {
 // overdue) first. A scan or typed text narrows the list to a frame, loan
 // number or customer, so a demo coming back is found in one scan.
 function OpenLoansView() {
+  const { otherStoreName } = useStore();
   const [loans, setLoans] = useState<LoanWithFrame[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
@@ -120,6 +122,7 @@ function OpenLoansView() {
         <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
           {shown.map((loan) => {
             const state = promiseState(loan.due_back_at, now);
+            const lentFrom = otherStoreName(loan.location_id);
             return (
               <li key={loan.id} className="space-y-1 px-4 py-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -132,6 +135,7 @@ function OpenLoansView() {
                       {frameRacquetName(loan)}
                     </Link>
                     <span className="font-mono text-xs text-slate-500">{loan.product_units?.barcode ?? 'No barcode'}</span>
+                    {lentFrom && <span className="text-xs font-medium text-slate-600">Lent from {lentFrom}</span>}
                   </div>
                   <span className={state ? PROMISE_STATE_CLASSES[state] : ''}>{promiseLabel(loan.due_back_at, now)}</span>
                 </div>

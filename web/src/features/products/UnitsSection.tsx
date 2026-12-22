@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { atLocation } from '../../lib/deviceStore';
 import { errorMessage } from '../../lib/errors';
 import type { ProductUnit } from '../../types/domain';
 import { UnitRow } from './UnitRow';
@@ -14,7 +15,7 @@ import { useLatestRequest } from '../../lib/latestRequest';
 //
 // The individual physical units under a serialized product (rackets). Lists each
 // unit with its personal barcode and status, and opens the receive sheet to add
-// more. Replaces the quantity-based stock controls for serialized products.
+// more. Only the frames recorded at this store (0153). Replaces the quantity-based stock controls for serialized products.
 export function UnitsSection({
   productId,
   productLabel,
@@ -33,9 +34,7 @@ export function UnitsSection({
 
   const load = useCallback(async () => {
     const isLatest = startRequest();
-    const { data, error: err } = await supabase
-      .from('product_units')
-      .select('*')
+    const { data, error: err } = await atLocation(supabase.from('product_units').select('*'))
       .eq('product_id', productId)
       .order('created_at', { ascending: true })
       // Frames received together share a time; keep them in a steady order.

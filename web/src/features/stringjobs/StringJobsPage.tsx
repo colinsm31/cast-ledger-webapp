@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
+import { atLocation } from '../../lib/deviceStore';
+import { useStore } from '../../app/StoreContext';
 import type { StringJob } from '../../types/domain';
 import { customerName } from '../../types/domain';
 import { errorMessage } from '../../lib/errors';
@@ -52,6 +54,7 @@ export function StringJobsPage({
 }) {
   const navigate = useNavigate();
   useBack('/');
+  const { otherStoreName } = useStore();
   const [jobs, setJobs] = useState<JobRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -84,9 +87,9 @@ export function StringJobsPage({
   const shown = jobs && waitingQueue ? filterByStringer(jobs, stringerFilter) : jobs;
 
   const load = useCallback(async () => {
-    const { data, error: err } = await supabase
-      .from('string_jobs')
-      .select(SELECT)
+    // Waiting jobs are strung where they are; finished ones can be picked up at any store.
+    const jobs = supabase.from('string_jobs').select(SELECT);
+    const { data, error: err } = await (status === 'entered' ? atLocation(jobs) : jobs)
       .eq('status', status)
       .order('entered_at', { ascending: true });
     if (err) setError(errorMessage(err));
@@ -164,6 +167,7 @@ export function StringJobsPage({
             // Only a job still waiting to be strung can be late.
             const state = job.status === 'entered' ? promiseState(job.promised_at, now) : null;
             const dueLabel = state ? promiseLabel(job.promised_at, now) : null;
+            const elsewhere = otherStoreName(job.location_id);
             return (
               <li
                 key={job.id}
@@ -190,6 +194,7 @@ export function StringJobsPage({
                       <StatusBadge status={job.status} />
                       <PaidBadge paid={!!job.paid_sale_id} />
                       {job.status === 'entered' && job.is_rush && <RushBadge />}
+                      {elsewhere && <span className="text-xs font-medium text-slate-600">At {elsewhere}</span>}
                     </div>
                     {state && dueLabel && <p className={`text-sm ${PROMISE_STATE_CLASSES[state]}`}>{dueLabel}</p>}
                     <p className="text-sm text-slate-500">

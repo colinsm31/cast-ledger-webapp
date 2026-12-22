@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { atLocation } from '../../lib/deviceStore';
 import { errorMessage } from '../../lib/errors';
 import {
   dayBounds,
@@ -24,9 +25,7 @@ export function WorkloadPanel({ waiting, now }: { waiting: readonly AssignedJob[
     let active = true;
     const { start, end } = dayBounds(new Date(dayKey));
     void (async () => {
-      const { data, error: err } = await supabase
-        .from('string_jobs')
-        .select('strung_by, completed_at')
+      const { data, error: err } = await atLocation(supabase.from('string_jobs').select('strung_by, completed_at'))
         .gte('completed_at', start.toISOString())
         .lt('completed_at', end.toISOString());
       if (!active) return;

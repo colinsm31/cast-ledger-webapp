@@ -29,7 +29,7 @@ export const NOTIFICATION_COLUMNS =
   'id, kind, channel, customer_id, string_job_id, sale_id, purchase_order_id, to_address, subject, body, status, error, attempts, created_at, sending_at, finished_at';
 
 /** The placeholders a ready template can use, as the database fills them (job_ready_values). */
-export const READY_PLACEHOLDERS = ['first_name', 'last_name', 'job_number', 'racquet', 'shop_name', 'status_link'] as const;
+export const READY_PLACEHOLDERS = ['first_name', 'last_name', 'job_number', 'racquet', 'shop_name', 'store', 'status_link'] as const;
 
 /** Example values for the Settings preview. */
 export const SAMPLE_READY_VALUES: Record<(typeof READY_PLACEHOLDERS)[number], string> = {
@@ -38,6 +38,7 @@ export const SAMPLE_READY_VALUES: Record<(typeof READY_PLACEHOLDERS)[number], st
   job_number: 'J1042',
   racquet: 'Wilson Blade 98',
   shop_name: 'Ace Racquets',
+  store: 'Eastside',
   status_link: 'https://shop.example.com/status/Xk3…',
 };
 

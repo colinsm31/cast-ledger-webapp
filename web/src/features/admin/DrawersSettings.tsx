@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useStore } from '../../app/StoreContext';
 import { LoadError } from '../../components/LoadError';
 import { DRAWER_NAME_MAX, fetchDrawers, type Drawer } from '../../lib/drawers';
 import { errorMessage } from '../../lib/errors';
@@ -7,9 +8,10 @@ import { supabase } from '../../lib/supabase';
 const inputClass =
   'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
 
-// The shop's cash drawers (admins): add one, rename it, or take it out of use.
+// This store's cash drawers (admins): add one, rename it, or take it out of use.
 // Each saves on its own, apart from the settings form.
 export function DrawersSettings() {
+  const { store, hasSeveral } = useStore();
   const [drawers, setDrawers] = useState<Drawer[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
@@ -59,7 +61,7 @@ export function DrawersSettings() {
 
   return (
     <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-      <h2 className="text-sm font-semibold text-slate-700">Cash drawers</h2>
+      <h2 className="text-sm font-semibold text-slate-700">Cash drawers{hasSeveral && store ? ` at ${store.name}` : ''}</h2>
       <p className="text-xs text-slate-400">
         Each register picks its drawer on the Cash drawer screen. A drawer out of use can&apos;t be opened, and an
         open drawer has to be counted and closed before it&apos;s taken out of use.

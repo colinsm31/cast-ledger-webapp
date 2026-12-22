@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import type { ProductAvailable, ProductStock, ProductWithCategory } from '../../types/domain';
+import { fetchProductStockHere } from '../../lib/locations';
 import { PriceHistory } from './PriceHistory';
 import { LastCounted } from './LastCounted';
 import { errorMessage } from '../../lib/errors';
@@ -53,16 +54,12 @@ export function ProductDetailPage() {
     }
     setProduct(prod as unknown as ProductWithCategory);
 
-    // On-hand + low-stock + committed/available for this product.
-    const [stockRes, availRes] = await Promise.all([
-      supabase.from('product_stock').select('*').eq('product_id', productId).maybeSingle(),
-      supabase.from('product_available').select('*').eq('product_id', productId).maybeSingle(),
-    ]);
+    // On-hand + low-stock + committed/available for this product, at this store.
+    const here = await fetchProductStockHere(productId);
     if (!isLatest()) return;
-    const stockLoadError = stockRes.error ?? availRes.error;
-    setStockError(stockLoadError ? `Couldn't load the stock: ${errorMessage(stockLoadError)}` : null);
-    setStock((stockRes.data as ProductStock) ?? null);
-    setAvailability((availRes.data as ProductAvailable) ?? null);
+    setStockError(here.error ? `Couldn't load the stock: ${errorMessage(here.error)}` : null);
+    setStock(here.stock);
+    setAvailability(here.available);
   }, [productId, startRequest]);
 
   useEffect(() => {

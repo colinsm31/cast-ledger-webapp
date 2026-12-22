@@ -1,7 +1,9 @@
 // Closing a business day (0112): the close saves the daily report as it stood,
-// and the day is then locked until an admin reopens it.
+// and the day is then locked until an admin reopens it. Each store closes its
+// own days (0156), so everything here is about this device's store.
 
 import { supabase } from './supabase';
+import { atLocation } from './deviceStore';
 import { errorMessage } from './errors';
 import { servedByName } from './receipt';
 import { completeDayReport, fetchDayReport, type DayReport } from './dayReport';
@@ -52,9 +54,7 @@ function toDayClose(row: DayCloseRow): DayClose {
 
 /** The day's close in force, or null if the day is open. */
 export async function fetchDayClose(day: string): Promise<DayClose | null> {
-  const { data, error } = await supabase
-    .from('day_closes')
-    .select(CLOSE_COLUMNS)
+  const { data, error } = await atLocation(supabase.from('day_closes').select(CLOSE_COLUMNS))
     .eq('business_day', day)
     .is('reopened_at', null)
     .maybeSingle();
@@ -64,9 +64,7 @@ export async function fetchDayClose(day: string): Promise<DayClose | null> {
 
 /** The latest closes, newest first, reopened ones included. */
 export async function fetchRecentCloses(limit = 14): Promise<DayClose[]> {
-  const { data, error } = await supabase
-    .from('day_closes')
-    .select(CLOSE_COLUMNS)
+  const { data, error } = await atLocation(supabase.from('day_closes').select(CLOSE_COLUMNS))
     .order('closed_at', { ascending: false })
     .limit(limit);
   if (error) throw new Error(`Couldn't load the past closes: ${errorMessage(error)}`);
@@ -80,6 +78,19 @@ export async function fetchRecentCloses(limit = 14): Promise<DayClose[]> {
 export async function fetchPrintableDayReport(day: string): Promise<{ report: DayReport; close: DayClose | null }> {
   const close = await fetchDayClose(day);
   return { report: close ? close.report : await fetchDayReport(day), close };
+}
+
+/** The stores that have closed a day, and when, by store id (the all-stores view). */
+export async function fetchStoresClosed(day: string): Promise<Map<string, string>> {
+  const { data, error } = await supabase
+    .from('day_closes')
+    .select('location_id, closed_at')
+    .eq('business_day', day)
+    .is('reopened_at', null);
+  if (error) throw new Error(`Couldn't check which stores are closed: ${errorMessage(error)}`);
+  return new Map(
+    ((data ?? []) as { location_id: string; closed_at: string }[]).map((row) => [row.location_id, row.closed_at]),
+  );
 }
 
 /** Days in the last month with activity and no close, plus today if open, oldest first (0115). */

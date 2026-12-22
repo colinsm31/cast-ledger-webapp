@@ -8,6 +8,7 @@ import { JobTagPage } from './features/stringjobs/JobTagPage';
 import { UnitLabelsPage } from './features/products/UnitLabelsPage';
 import { DemosPage } from './features/demos/DemosPage';
 import { AppShell } from './app/AppShell';
+import { StoreProvider } from './app/StoreContext';
 import { Spinner } from './components/Spinner';
 import { EmptyState } from './components/EmptyState';
 import { DialogProvider } from './components/Dialog';
@@ -100,62 +101,64 @@ function Gate() {
   if (!isStaff) return <PendingApprovalPage />;
 
   return (
-    <Routes>
-      {/* Outside the app's frame, so only the receipt prints. */}
-      <Route path="/sales/:saleId/receipt" element={<ReceiptPage />} />
-      <Route path="/string-jobs/:jobId/tag" element={<JobTagPage />} />
-      <Route path="/units/labels" element={<UnitLabelsPage />} />
-      <Route path="/end-of-day/:day/report" element={<DayReportPage />} />
-      <Route path="/purchase-orders/:poId/print" element={<PurchaseOrderPrintPage />} />
-      <Route element={<AppShell />}>
-        <Route index element={<HomePage />} />
-        {/* Retail screens — filled in over the next build steps. */}
-        <Route path="/products" element={<ProductsListPage />} />
-        <Route path="/products/new" element={<ProductFormPage />} />
-        <Route path="/products/:productId" element={<ProductDetailPage />} />
-        <Route path="/products/:productId/edit" element={<ProductFormPage />} />
-        <Route path="/sales" element={<SalesListPage />} />
-        <Route path="/sales/new" element={<NewSalePage />} />
-        <Route path="/sales/:saleId" element={<SaleDetailPage />} />
-        <Route path="/sales/:saleId/refund" element={<RefundPage />} />
-        <Route path="/sales/:saleId/exchange" element={<ExchangePage />} />
-        <Route path="/gift-cards" element={<GiftCardLookupPage />} />
-        <Route path="/demos" element={<DemosPage />} />
-        <Route path="/account" element={<AccountPage />} />
-        <Route path="/drawer" element={<DrawerPage />} />
-        <Route path="/end-of-day" element={<EndOfDayPage />} />
-        <Route path="/reports" element={<RequireAdmin><ReportsPage /></RequireAdmin>} />
-        <Route path="/purchasing" element={<PurchasingPage />} />
-        <Route path="/purchase-orders/new" element={<RequireAdmin><PurchaseOrderPage /></RequireAdmin>} />
-        <Route path="/purchase-orders/:poId" element={<PurchaseOrderPage />} />
-        <Route path="/purchase-orders/:poId/receive" element={<ReceivePurchaseOrderPage />} />
-        <Route path="/stock-counts" element={<StockCountsPage />} />
-        <Route path="/stock-counts/new" element={<StartStockCountPage />} />
-        <Route path="/stock-counts/:countId" element={<StockCountPage />} />
-        <Route path="/stock-counts/:countId/review" element={<RequireAdmin><ReviewStockCountPage /></RequireAdmin>} />
-        <Route path="/vendors/new" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
-        <Route path="/vendors/:vendorId" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
-        <Route element={<RequireAdmin><SettingsLayout /></RequireAdmin>}>
-          <Route path="/setup" element={<SetupPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/categories" element={<CategoriesPage />} />
-          <Route path="/categories/:categoryId" element={<CategoryDetailPage />} />
-          <Route path="/users" element={<UsersPage />} />
-          <Route path="/groups" element={<GroupsPage />} />
-          <Route path="/groups/:groupId" element={<GroupPage />} />
-          <Route path="/import" element={<ImportPage />} />
+    <StoreProvider>
+      <Routes>
+        {/* Outside the app's frame, so only the receipt prints. */}
+        <Route path="/sales/:saleId/receipt" element={<ReceiptPage />} />
+        <Route path="/string-jobs/:jobId/tag" element={<JobTagPage />} />
+        <Route path="/units/labels" element={<UnitLabelsPage />} />
+        <Route path="/end-of-day/:day/report" element={<DayReportPage />} />
+        <Route path="/purchase-orders/:poId/print" element={<PurchaseOrderPrintPage />} />
+        <Route element={<AppShell />}>
+          <Route index element={<HomePage />} />
+          {/* Retail screens — filled in over the next build steps. */}
+          <Route path="/products" element={<ProductsListPage />} />
+          <Route path="/products/new" element={<ProductFormPage />} />
+          <Route path="/products/:productId" element={<ProductDetailPage />} />
+          <Route path="/products/:productId/edit" element={<ProductFormPage />} />
+          <Route path="/sales" element={<SalesListPage />} />
+          <Route path="/sales/new" element={<NewSalePage />} />
+          <Route path="/sales/:saleId" element={<SaleDetailPage />} />
+          <Route path="/sales/:saleId/refund" element={<RefundPage />} />
+          <Route path="/sales/:saleId/exchange" element={<ExchangePage />} />
+          <Route path="/gift-cards" element={<GiftCardLookupPage />} />
+          <Route path="/demos" element={<DemosPage />} />
+          <Route path="/account" element={<AccountPage />} />
+          <Route path="/drawer" element={<DrawerPage />} />
+          <Route path="/end-of-day" element={<EndOfDayPage />} />
+          <Route path="/reports" element={<RequireAdmin><ReportsPage /></RequireAdmin>} />
+          <Route path="/purchasing" element={<PurchasingPage />} />
+          <Route path="/purchase-orders/new" element={<RequireAdmin><PurchaseOrderPage /></RequireAdmin>} />
+          <Route path="/purchase-orders/:poId" element={<PurchaseOrderPage />} />
+          <Route path="/purchase-orders/:poId/receive" element={<ReceivePurchaseOrderPage />} />
+          <Route path="/stock-counts" element={<StockCountsPage />} />
+          <Route path="/stock-counts/new" element={<StartStockCountPage />} />
+          <Route path="/stock-counts/:countId" element={<StockCountPage />} />
+          <Route path="/stock-counts/:countId/review" element={<RequireAdmin><ReviewStockCountPage /></RequireAdmin>} />
+          <Route path="/vendors/new" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
+          <Route path="/vendors/:vendorId" element={<RequireAdmin><VendorPage /></RequireAdmin>} />
+          <Route element={<RequireAdmin><SettingsLayout /></RequireAdmin>}>
+            <Route path="/setup" element={<SetupPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/categories" element={<CategoriesPage />} />
+            <Route path="/categories/:categoryId" element={<CategoryDetailPage />} />
+            <Route path="/users" element={<UsersPage />} />
+            <Route path="/groups" element={<GroupsPage />} />
+            <Route path="/groups/:groupId" element={<GroupPage />} />
+            <Route path="/import" element={<ImportPage />} />
+          </Route>
+          <Route path="/customers" element={<CustomersListPage />} />
+          <Route path="/customers/new" element={<CreateCustomerPage />} />
+          <Route path="/customers/:customerId" element={<CustomerDetailPage />} />
+          <Route path="/customers/:customerId/rackets/:racketId/restring" element={<NewStringJobPage />} />
+          <Route path="/string-jobs" element={<Navigate to="/string-jobs/open" replace />} />
+          <Route path="/string-jobs/open" element={<StringJobsPage status="entered" title="Open Re-Strings" />} />
+          <Route path="/string-jobs/completed" element={<StringJobsPage status="complete" title="Completed Re-Strings" />} />
+          <Route path="/string-jobs/:jobId" element={<StringJobDetailPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
-        <Route path="/customers" element={<CustomersListPage />} />
-        <Route path="/customers/new" element={<CreateCustomerPage />} />
-        <Route path="/customers/:customerId" element={<CustomerDetailPage />} />
-        <Route path="/customers/:customerId/rackets/:racketId/restring" element={<NewStringJobPage />} />
-        <Route path="/string-jobs" element={<Navigate to="/string-jobs/open" replace />} />
-        <Route path="/string-jobs/open" element={<StringJobsPage status="entered" title="Open Re-Strings" />} />
-        <Route path="/string-jobs/completed" element={<StringJobsPage status="complete" title="Completed Re-Strings" />} />
-        <Route path="/string-jobs/:jobId" element={<StringJobDetailPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+      </Routes>
+    </StoreProvider>
   );
 }
 

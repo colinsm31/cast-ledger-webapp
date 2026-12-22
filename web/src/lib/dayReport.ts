@@ -2,6 +2,7 @@
 // time zone, for printing at the close.
 
 import { supabase } from './supabase';
+import { deviceLocationId } from './deviceStore';
 import { errorMessage } from './errors';
 import { fromCents, toCents } from './saleMath';
 
@@ -22,6 +23,8 @@ export interface DayReportCategory {
 
 export interface DayReportDrawer {
   drawer: string;
+  /** The drawer's store, on a report of several stores together (0156). */
+  store?: string;
   opened_at: string;
   closed_at: string | null;
   float: number;
@@ -47,8 +50,15 @@ export interface DayReport {
   drawers: DayReportDrawer[];
 }
 
-export async function fetchDayReport(day: string): Promise<DayReport> {
-  const { data, error } = await supabase.rpc('report_day', { p_day: day });
+/** The day so far at one store: this device's unless another is named; null for every store together. */
+export async function fetchDayReport(
+  day: string,
+  locationId: string | null = deviceLocationId(),
+): Promise<DayReport> {
+  const { data, error } = await supabase.rpc(
+    'report_day',
+    locationId ? { p_day: day, p_location_id: locationId } : { p_day: day },
+  );
   if (error) throw new Error(`Couldn't load the daily report: ${errorMessage(error)}`);
   return data as DayReport;
 }

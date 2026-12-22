@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ReadyTemplateFields } from './ReadyTemplateFields';
+
+let hasSeveral = false;
+vi.mock('../../app/StoreContext', () => ({
+  useStore: () => ({ store: { name: 'Main store' }, hasSeveral }),
+}));
+const { ReadyTemplateFields } = await import('./ReadyTemplateFields');
 
 afterEach(cleanup);
 
@@ -42,6 +47,20 @@ describe('ReadyTemplateFields', () => {
     expect(screen.getByText(/^Hi\s*Bye$/, { selector: 'p' })).toBeTruthy();
     expect(screen.getByText(/links are off, so a line with \{status_link\} is left out/)).toBeTruthy();
     expect(screen.getByText(/0 characters/)).toBeTruthy();
+  });
+
+  it('offers {store} only to a shop with several stores, and fills it', () => {
+    const show = () =>
+      render(<ReadyTemplateFields subject="Ready at {store}" emailBody="b" smsBody="c" shopName="" linksOn onChange={vi.fn()} />);
+    show();
+    expect(screen.queryByText(/You can use .*\{store\}/)).toBeNull();
+    cleanup();
+    hasSeveral = true;
+    show();
+    expect(screen.getByText(/You can use .*\{store\}/)).toBeTruthy();
+    expect(screen.getByText('Ready at Main store')).toBeTruthy();
+    expect(screen.queryByText(/sent as typed/)).toBeNull();
+    hasSeveral = false;
   });
 
   it('reports edits', () => {

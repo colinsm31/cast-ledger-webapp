@@ -4,6 +4,8 @@ import { supabase } from '../../lib/supabase';
 import { withRegisterDrawer } from '../../lib/drawers';
 import { RegisterDrawerNotice } from '../drawer/RegisterDrawerNotice';
 import { DayClosedNotice } from '../endofday/DayClosedNotice';
+import { useStore } from '../../app/StoreContext';
+import { locationTaxRate } from '../../lib/locations';
 import type { Customer, ProductUnitStatus } from '../../types/domain';
 import { unitUnavailableMessage } from '../../lib/unitStatus';
 import { customerName, customerNameLastFirst, inactiveGiftCardMessage } from '../../types/domain';
@@ -105,6 +107,7 @@ export function NewSalePage() {
   const { confirm } = useDialog();
   const { user, isAdmin } = useAuth();
   const { settings, error: settingsError, reload: reloadSettings } = useSettings();
+  const { store } = useStore();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [lines, setLines] = useState<CartLine[]>([]);
@@ -613,8 +616,8 @@ export function NewSalePage() {
   }
 
   // Tax: products always taxed; stringing optionally; gift-card loads never;
-  // nothing for a tax-exempt customer.
-  const taxRate = taxRateFor(settings?.tax_rate ?? 0, customer);
+  // nothing for a tax-exempt customer. A store can have its own rate (0152).
+  const taxRate = taxRateFor(locationTaxRate(store, settings?.tax_rate ?? 0), customer);
   const taxStringing = settings?.tax_stringing ?? false;
   // Discounts come off each item first (see lib/discounts); totals and tax
   // are worked out on what each item finally costs.

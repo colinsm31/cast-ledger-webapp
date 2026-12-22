@@ -21,6 +21,7 @@ afterEach(() => {
 
 const unit: ProductUnit = {
   id: 'u1',
+  location_id: 'loc-main',
   product_id: 'p1',
   barcode: 'RQ-1',
   status: 'in_stock',
@@ -69,6 +70,7 @@ describe('UnitRow', () => {
     renderRow({ ...unit, status: 'demo' }, vi.fn(), {
       id: 'l1',
       loan_number: 1001,
+      location_id: 'main',
       product_unit_id: 'u1',
       customer_id: 'c1',
       out_at: '2026-11-20T10:00:00Z',
@@ -91,6 +93,7 @@ describe('UnitRow', () => {
     renderRow({ ...unit, status: 'assigned', customer_id: 'c1' }, vi.fn(), {
       id: 'l1',
       loan_number: 1001,
+      location_id: 'main',
       product_unit_id: 'u1',
       customer_id: 'c1',
       out_at: '2026-11-20T10:00:00Z',
