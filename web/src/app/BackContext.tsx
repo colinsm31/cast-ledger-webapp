@@ -31,6 +31,12 @@ export function BackProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Whether the screen showing has unsaved edits (useUnsavedChanges). */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useHasUnsavedChanges(): boolean {
+  return useContext(BackContext).unsaved;
+}
+
 // Declare this screen's parent path (or null to use history). Cleared on unmount.
 export function useBack(target: string | null) {
   const { setTarget } = useContext(BackContext);

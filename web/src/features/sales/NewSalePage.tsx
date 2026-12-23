@@ -5,7 +5,7 @@ import { withRegisterDrawer } from '../../lib/drawers';
 import { RegisterDrawerNotice } from '../drawer/RegisterDrawerNotice';
 import { DayClosedNotice } from '../endofday/DayClosedNotice';
 import { useStore } from '../../app/StoreContext';
-import { locationTaxRate } from '../../lib/locations';
+import { fetchUnitLocations, locationTaxRate } from '../../lib/locations';
 import type { Customer, ProductUnitStatus } from '../../types/domain';
 import { unitUnavailableMessage } from '../../lib/unitStatus';
 import { customerName, customerNameLastFirst, inactiveGiftCardMessage } from '../../types/domain';
@@ -107,7 +107,9 @@ export function NewSalePage() {
   const { confirm } = useDialog();
   const { user, isAdmin } = useAuth();
   const { settings, error: settingsError, reload: reloadSettings } = useSettings();
-  const { store } = useStore();
+  const { store, hasSeveral, otherStoreName } = useStore();
+  // Said once when a ticket started at another store is resumed here.
+  const [storeNotice, setStoreNotice] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [lines, setLines] = useState<CartLine[]>([]);
@@ -214,7 +216,32 @@ export function NewSalePage() {
     setTicketDiscountOpen(Boolean(held?.ticketDiscount));
     setDiscountOpenKeys(new Set(heldLines.filter((line) => line.discount).map((line) => line.key)));
     setRestored(true);
+    const startedAt = held?.locationId ?? null;
+    if (startedAt && store && startedAt !== store.id) void recheckForThisStore(heldLines, startedAt);
     return { lines: heldLines, customer: heldCustomer };
+  }
+
+  // A ticket started at another store now counts here: its stock and tax are
+  // this store's, and a racquet recorded elsewhere comes off it.
+  async function recheckForThisStore(heldLines: CartLine[], startedAt: string) {
+    const startedName = otherStoreName(startedAt) ?? 'another store';
+    let removed: string[] = [];
+    try {
+      const unitLocations = await fetchUnitLocations(
+        heldLines.map((line) => line.productUnitId).filter((id): id is string => Boolean(id)),
+      );
+      const elsewhere = heldLines.filter(
+        (line) => line.productUnitId && unitLocations[line.productUnitId] && unitLocations[line.productUnitId] !== store?.id,
+      );
+      removed = elsewhere.map((line) => line.label);
+      if (elsewhere.length > 0) setLines((prev) => prev.filter((line) => !elsewhere.some((gone) => gone.key === line.key)));
+    } catch (err) {
+      setScanMsg(errorMessage(err));
+    }
+    setStoreNotice(
+      `This ticket was started at ${startedName}; it now counts at ${store?.name ?? 'this store'}, with its stock and tax.` +
+        (removed.length > 0 ? ` Taken off (recorded at another store): ${removed.join(', ')}.` : ''),
+    );
   }
 
   // Put a racquet's string job on the ticket (see decideJobLine for the rules).
@@ -310,10 +337,11 @@ export function NewSalePage() {
             stringJobId: jobCtx?.id ?? null,
             deliverAfter: jobCtx?.deliver ?? false,
             ticketDiscount,
+            locationId: store?.id ?? null,
           }
         : null,
     );
-  }, [restored, lines, customer, jobCtx, user, ticketDiscount]);
+  }, [restored, lines, customer, jobCtx, user, ticketDiscount, store]);
 
   // A changed ticket needs checking again before an admin approves it.
   useEffect(() => {
@@ -365,7 +393,7 @@ export function NewSalePage() {
           products: ScannedProduct | null;
         };
         if (row.products) {
-          addUnit({
+          void addUnit({
             unitId: row.id,
             code: row.barcode,
             status: row.status,
@@ -399,7 +427,7 @@ export function NewSalePage() {
           focusScan();
           return;
         case 'unit':
-          addUnit({ unitId: match.unitId, code: match.code, status: match.status, product: match.product });
+          void addUnit({ unitId: match.unitId, code: match.code, status: match.status, product: match.product });
           focusScan();
           return;
         case 'racket':
@@ -480,11 +508,24 @@ export function NewSalePage() {
 
   // Add a specific serialized unit (racket) to the ticket. Only in-stock units,
   // one line per unit, qty locked to 1.
-  function addUnit(u: { unitId: string; code: string | null; status: string; product: ScannedProduct }) {
+  async function addUnit(u: { unitId: string; code: string | null; status: string; product: ScannedProduct }) {
     const unavailable = unitUnavailableMessage(u.status as ProductUnitStatus);
     if (unavailable) {
       setScanMsg(unavailable);
       return;
+    }
+    // A racquet sells only at the store it's recorded at (0154); say so now, not at payment.
+    if (hasSeveral) {
+      try {
+        const recordedAt = otherStoreName((await fetchUnitLocations([u.unitId]))[u.unitId]);
+        if (recordedAt) {
+          setScanMsg(`This frame is recorded at ${recordedAt}: transfer it here first.`);
+          return;
+        }
+      } catch (err) {
+        setScanMsg(errorMessage(err));
+        return;
+      }
     }
     setLines((prev) => {
       if (prev.some((l) => l.productUnitId === u.unitId)) {
@@ -992,6 +1033,9 @@ export function NewSalePage() {
               {gcBusy ? '…' : 'Add to ticket'}
             </button>
           </div>
+        )}
+        {storeNotice && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{storeNotice}</p>
         )}
         {scanMsg && (
           <div className="flex flex-wrap items-center gap-3">

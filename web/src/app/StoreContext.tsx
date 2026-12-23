@@ -1,5 +1,7 @@
-import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useHasUnsavedChanges } from './BackContext';
+import { useDialog } from '../components/Dialog';
 import { LoadError } from '../components/LoadError';
 import { Spinner } from '../components/Spinner';
 import { deviceLocationId, forgetLocation, onLocationSwitchedElsewhere, rememberLocation } from '../lib/deviceStore';
@@ -18,6 +20,8 @@ interface StoreState {
   otherStoreName: (locationId: string | null | undefined) => string | null;
   /** Put this device in another store. Its drawer is there, so it's chosen again. */
   switchStore: (locationId: string) => void;
+  /** Read the stores again, after one is added, changed, closed or opened. */
+  reloadStores: () => Promise<void>;
 }
 
 const StoreContext = createContext<StoreState>({
@@ -26,6 +30,7 @@ const StoreContext = createContext<StoreState>({
   hasSeveral: false,
   otherStoreName: () => null,
   switchStore: () => {},
+  reloadStores: async () => {},
 });
 
 // Knows which store this device is in before any screen loads. With one store
@@ -60,16 +65,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setStoreId(locationId);
   }, []);
 
-  // The tab that switched has already cleared the drawer.
+  // Another tab switched this device. The tab that switched has already
+  // cleared the drawer. A screen with unsaved edits asks first: staying keeps
+  // this tab (and its requests) at its store for now.
+  const unsaved = useHasUnsavedChanges();
+  const { confirm } = useDialog();
+  const latest = useRef({ unsaved, locations, storeId });
+  latest.current = { unsaved, locations, storeId };
   useEffect(
     () =>
       onLocationSwitchedElsewhere((locationId) => {
-        rememberLocation(locationId);
-        setStoreId(locationId);
-        // It may be a store that opened since this tab loaded.
-        void load();
+        void (async () => {
+          const { unsaved: hasEdits, locations: known, storeId: currentId } = latest.current;
+          if (hasEdits) {
+            const nameOf = (id: string | null) => known?.find((location) => location.id === id)?.name;
+            const newName = nameOf(locationId) ?? 'another store';
+            const currentName = nameOf(currentId) ?? 'this store';
+            const ok = await confirm({
+              title: `This device was switched to ${newName} in another tab`,
+              message: `This screen has changes that haven't been saved. Switching this tab too loses them.`,
+              confirmLabel: `Switch to ${newName}`,
+              cancelLabel: `Stay at ${currentName} for now`,
+              tone: 'danger',
+            });
+            if (!ok) return;
+          }
+          rememberLocation(locationId);
+          setStoreId(locationId);
+          // It may be a store that opened since this tab loaded.
+          void load();
+        })();
       }),
-    [load],
+    [load, confirm],
   );
 
   const value = useMemo<StoreState>(() => {
@@ -84,8 +111,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ? (locations ?? []).find((location) => location.id === locationId)?.name ?? null
           : null,
       switchStore,
+      reloadStores: load,
     };
-  }, [locations, storeId, switchStore]);
+  }, [locations, storeId, switchStore, load]);
 
   if (error && !locations) return <LoadError message={error} onRetry={() => void load()} />;
   if (!locations) return <Spinner label="Loading…" />;

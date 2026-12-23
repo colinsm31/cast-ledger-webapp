@@ -7,13 +7,15 @@ import { browserTimeZone, type DateRange } from '../../lib/reportPeriod';
 import { formatReportValue } from './reportColumns';
 import { dayTotals, journalCsv, journalNumber, wholeDays, type JournalLine } from './quickbooks';
 import { rangeArgs, useReport } from './useReport';
+import { useReportStoreArgs } from './reportStore';
 
 // The daily summary for QuickBooks: a balanced journal entry per day, to
 // download and import (report_daily_summary, 0101).
 export function QuickBooksExport({ range: chosen }: { range: DateRange | null }) {
   const range = wholeDays(chosen);
   const args = rangeArgs(range);
-  const report = useReport<JournalLine>('report_daily_summary', args && { ...args, p_time_zone: browserTimeZone() });
+  const storeArgs = useReportStoreArgs();
+  const report = useReport<JournalLine>('report_daily_summary', args && { ...args, ...storeArgs, p_time_zone: browserTimeZone() });
   const totals = useMemo(() => (report.rows ? dayTotals(report.rows) : []), [report.rows]);
   const unbalanced = totals.filter((day) => day.debits !== day.credits);
 

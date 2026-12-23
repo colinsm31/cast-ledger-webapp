@@ -6,13 +6,25 @@ import { errorMessage } from '../../lib/errors';
 
 // Today across every store (admins, with several stores): who has closed, and
 // the day's figures together. Each store still closes its own day (0156).
+// Other stores close while this is open, so it reads again on Refresh and
+// whenever the tab comes back into view.
 export function AllStoresDay({ today, shopTime }: { today: string; shopTime: (iso: string) => string }) {
   const { stores } = useStore();
   const [closedAt, setClosedAt] = useState<Map<string, string> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadCount, setLoadCount] = useState(0);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setLoadCount((count) => count + 1);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   useEffect(() => {
     let active = true;
+    setError(null);
     fetchStoresClosed(today).then(
       (closed) => {
         if (active) setClosedAt(closed);
@@ -24,11 +36,19 @@ export function AllStoresDay({ today, shopTime }: { today: string; shopTime: (is
     return () => {
       active = false;
     };
-  }, [today]);
+  }, [today, loadCount]);
 
   return (
     <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-      <h2 className="text-sm font-semibold text-slate-700">All stores today</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-slate-700">All stores today</h2>
+        <button
+          onClick={() => setLoadCount((count) => count + 1)}
+          className="rounded-lg border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-50"
+        >
+          Refresh
+        </button>
+      </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       {closedAt && (
         <ul className="divide-y divide-slate-100 text-sm">

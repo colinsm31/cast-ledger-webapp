@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Location } from '../lib/locations';
 
-const main: Location = { id: 'main', name: 'Main store', address: null, tax_rate: null, is_active: true };
+const main: Location = { id: 'main', name: 'Main store', address: null, tax_rate: null, uses_shop_reorder_points: true, is_active: true };
 const east: Location = { ...main, id: 'east', name: 'Eastside' };
 let loaded: Location[] = [];
 const fetchLocations = vi.fn(async () => loaded);
@@ -17,6 +17,13 @@ vi.mock('../components/Dialog', () => ({ useDialog: () => ({ confirm }) }));
 
 const { StoreProvider, useStore } = await import('./StoreContext');
 const { StoreSwitcher } = await import('./StoreSwitcher');
+const { BackProvider, useUnsavedChanges } = await import('./BackContext');
+
+/** A screen with edits not yet saved. */
+function Dirty() {
+  useUnsavedChanges(true);
+  return null;
+}
 const { deviceLocationId, forgetLocation, rememberLocation } = await import('../lib/deviceStore');
 const { rememberDrawer, rememberedDrawerId } = await import('../lib/drawers');
 
@@ -127,6 +134,28 @@ describe('several stores', () => {
     });
     await screen.findByText('At Eastside, 0 clicks');
     expect(deviceLocationId()).toBe('east');
+  });
+
+  it('asks first when this tab has unsaved changes, and can stay where it is', async () => {
+    loaded = [east, main];
+    rememberLocation('main');
+    confirm.mockResolvedValueOnce(false);
+    render(
+      <BackProvider>
+        <StoreProvider>
+          <Dirty />
+          <Screen />
+        </StoreProvider>
+      </BackProvider>,
+    );
+    fireEvent.click(await screen.findByText('At Main store, 0 clicks'));
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'acestock.locationId', newValue: 'east' }));
+    });
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    expect(confirm.mock.calls[0][0].message).toBe("This screen has changes that haven't been saved. Switching this tab too loses them.");
+    expect(screen.getByText('At Main store, 1 clicks')).toBeTruthy();
+    expect(deviceLocationId()).toBe('main');
   });
 });
 

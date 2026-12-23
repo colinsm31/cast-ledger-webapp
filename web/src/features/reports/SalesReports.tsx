@@ -3,11 +3,12 @@ import type { DateRange } from '../../lib/reportPeriod';
 import { marginPercent, sumOf, type ReportColumn } from './reportColumns';
 import { ReportTable } from './ReportTable';
 import { rangeArgs, useReport } from './useReport';
+import { useAllStoresReport, useReportStoreArgs } from './reportStore';
 
-// Sales by category / brand / product / staff, best-sellers and gross margin,
-// all from report_sales_by (0095).
+// Sales by category / brand / product / staff (and by store, for all stores
+// together), best-sellers and gross margin, all from report_sales_by (0095, 0164).
 
-export type SalesGrouping = 'category' | 'brand' | 'product' | 'staff';
+export type SalesGrouping = 'category' | 'brand' | 'product' | 'staff' | 'store';
 
 export interface SalesByRow {
   group_key: string;
@@ -34,11 +35,13 @@ const GROUPINGS: { value: SalesGrouping; label: string }[] = [
   { value: 'brand', label: 'Brand' },
   { value: 'product', label: 'Product' },
   { value: 'staff', label: 'Staff member' },
+  { value: 'store', label: 'Store' },
 ];
 
 function useSalesBy(range: DateRange | null, group: SalesGrouping) {
+  const storeArgs = useReportStoreArgs();
   const args = rangeArgs(range);
-  return useReport<SalesByRow>('report_sales_by', args && { ...args, p_group: group });
+  return useReport<SalesByRow>('report_sales_by', args && { ...args, ...storeArgs, p_group: group });
 }
 
 function nameColumns(group: SalesGrouping): ReportColumn<SalesByRow>[] {
@@ -51,6 +54,7 @@ function nameColumns(group: SalesGrouping): ReportColumn<SalesByRow>[] {
 }
 
 function GroupingPicker({ value, onChange }: { value: SalesGrouping; onChange: (group: SalesGrouping) => void }) {
+  const allStores = useAllStoresReport();
   return (
     <label className="flex items-center gap-2 text-sm text-slate-600">
       By
@@ -59,7 +63,7 @@ function GroupingPicker({ value, onChange }: { value: SalesGrouping; onChange: (
         onChange={(e) => onChange(e.target.value as SalesGrouping)}
         className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
       >
-        {GROUPINGS.map((g) => (
+        {GROUPINGS.filter((g) => g.value !== 'store' || allStores).map((g) => (
           <option key={g.value} value={g.value}>
             {g.label}
           </option>
@@ -70,7 +74,10 @@ function GroupingPicker({ value, onChange }: { value: SalesGrouping; onChange: (
 }
 
 export function SalesReport({ range }: { range: DateRange | null }) {
-  const [group, setGroup] = useState<SalesGrouping>('category');
+  const [chosenGroup, setGroup] = useState<SalesGrouping>('category');
+  // By store only makes sense for all stores together.
+  const allStores = useAllStoresReport();
+  const group = chosenGroup === 'store' && !allStores ? 'category' : chosenGroup;
   const report = useSalesBy(range, group);
   const columns: ReportColumn<SalesByRow>[] = [
     ...nameColumns(group),
