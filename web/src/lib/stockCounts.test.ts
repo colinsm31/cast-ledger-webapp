@@ -31,7 +31,15 @@ function line(id: string, brand: string | null, name: string, category: string, 
 }
 
 function frame(id: string, productId: string, barcode: string | null, seen: boolean): StockCountFrame {
-  return { product_unit_id: id, product_id: productId, barcode, status: 'in_stock', seen, outcome: seen ? 'found' : 'missing' };
+  return {
+    product_unit_id: id,
+    product_id: productId,
+    barcode,
+    status: 'in_stock',
+    seen,
+    outcome: seen ? 'found' : 'missing',
+    location_id: 'main',
+  };
 }
 
 describe('countLabel and countAreaLabel', () => {
@@ -62,6 +70,9 @@ describe('scanResultMessage', () => {
     const base = { kind: 'unit' as const, unit_id: 'u', product_id: 'p', label: 'Pro Staff', barcode: 'RC-1', in_area: true };
     expect(scanResultMessage({ ...base, unit_status: 'in_stock', already_seen: false })).toBe('RC-1 (Pro Staff) counted');
     expect(scanResultMessage({ ...base, unit_status: 'in_stock', already_seen: true })).toBe('RC-1 (Pro Staff) was already counted');
+    expect(scanResultMessage({ ...base, unit_status: 'in_transit', already_seen: false })).toBe(
+      "RC-1 (Pro Staff) is on its way in a transfer: receive the transfer first; it isn't counted until then",
+    );
     expect(scanResultMessage({ ...base, unit_status: 'sold', already_seen: false })).toBe(
       "RC-1 (Pro Staff) counted, but it's marked sold; check it on the review",
     );
@@ -146,12 +157,20 @@ describe('review helpers', () => {
     expect(postResultMessage('SC-1002', { adjusted: 3, units_up: 1, units_down: -2, frames_retired: 2, frames_back: 1 })).toBe(
       'SC-1002 posted: 3 products adjusted, 2 missing frames retired, 1 frame back in stock.',
     );
+    expect(
+      postResultMessage('SC-1003', { adjusted: 1, units_up: 1, units_down: 0, frames_retired: 0, frames_back: 0, frames_moved: 1 }),
+    ).toBe('SC-1003 posted: 1 product adjusted, 1 frame moved here from another store.');
   });
 
   it('works out what a frame becomes once seen (a retired one is checked until the server says otherwise)', () => {
-    expect(seenFrameOutcome('in_stock')).toBe('found');
-    expect(seenFrameOutcome('retired')).toBe('check');
-    expect(seenFrameOutcome('sold')).toBe('check');
+    expect(seenFrameOutcome({ status: 'in_stock', location_id: 'main' }, 'main')).toBe('found');
+    expect(seenFrameOutcome({ status: 'retired', location_id: 'main' }, 'main')).toBe('check');
+    expect(seenFrameOutcome({ status: 'sold', location_id: 'main' }, 'main')).toBe('check');
+  });
+
+  it('marks a seen frame from another store, or on its way, for what posting does with it', () => {
+    expect(seenFrameOutcome({ status: 'in_stock', location_id: 'east' }, 'main')).toBe('other_store');
+    expect(seenFrameOutcome({ status: 'in_transit', location_id: 'main' }, 'main')).toBe('in_transit');
   });
 
   it('adds up what counting uncounted products as 0 takes off', () => {

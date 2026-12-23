@@ -39,6 +39,16 @@ describe('stageImport', () => {
     expect((inserts[2].rows as { row_no: number; kind: string }[])[2]).toMatchObject({ row_no: IMPORT_CHUNK_SIZE + 3, kind: 'product' });
     expect(rpc).toHaveBeenCalledWith('preview_import', { p_batch_id: result.batchId });
     expect(result.summary.new).toBe(2);
+    expect(inserts[0].rows).not.toHaveProperty('location_id');
+  });
+
+  it('names the store the stock goes to when one is chosen (0163)', async () => {
+    inserts.length = 0;
+    await stageImport({
+      source: 'Generic CSV', fileName: 'a.csv', kind: 'product', newCategories: [], newAttributes: [],
+      rows: [{ rowNo: 1, data: { name: 'P' } }], locationId: 'east',
+    });
+    expect(inserts[0].rows).toMatchObject({ location_id: 'east' });
   });
 });
 

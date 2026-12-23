@@ -37,6 +37,8 @@ export interface StockCount {
   posted_at: string | null;
   cancelled_at: string | null;
   started_by: StaffRef | null;
+  /** The store being counted (0162). */
+  location_id: string;
 }
 
 export interface CountedProduct {
@@ -56,8 +58,22 @@ export interface StockCountLine {
   products: CountedProduct | null;
 }
 
-/** What posting does with a frame (0132, 0133). */
-export type FrameOutcome = 'found' | 'back_in_stock' | 'check' | 'missing' | 'new' | 'held' | 'uncounted';
+/**
+ * What posting does with a frame (0132, 0133). With several stores (0162): a
+ * frame seen here but recorded at another store is other_store (it moves
+ * here); one seen here while on its way in a transfer is in_transit (left
+ * alone until the transfer is received).
+ */
+export type FrameOutcome =
+  | 'found'
+  | 'back_in_stock'
+  | 'check'
+  | 'missing'
+  | 'new'
+  | 'held'
+  | 'uncounted'
+  | 'other_store'
+  | 'in_transit';
 
 /** A frame the count is looking for (stock_count_frames). */
 export interface StockCountFrame {
@@ -67,6 +83,8 @@ export interface StockCountFrame {
   status: string;
   seen: boolean;
   outcome: FrameOutcome;
+  /** The store it's recorded at. */
+  location_id: string;
 }
 
 /**
@@ -96,6 +114,8 @@ export interface PostCountResult {
   units_down: number;
   frames_retired: number;
   frames_back: number;
+  /** Frames found here that were recorded at another store (0162). */
+  frames_moved?: number;
 }
 
 /** A frame whose status a posted count changed. */
@@ -171,6 +191,9 @@ export function scanResultMessage(result: CountScanResult): string {
   const outside = result.in_area ? '' : " (not in this count's area; counted as an extra)";
   if (result.kind === 'product') return `${result.label}: ${Number(result.counted_qty)} counted${outside}`;
   if (result.already_seen) return `${result.barcode} (${result.label}) was already counted`;
+  if (result.unit_status === 'in_transit') {
+    return `${result.barcode} (${result.label}) is on its way in a transfer: receive the transfer first; it isn't counted until then`;
+  }
   if (result.unit_status !== 'in_stock') {
     return `${result.barcode} (${result.label}) counted, but it's marked ${result.unit_status.replace('_', ' ')}; check it on the review${outside}`;
   }
@@ -256,7 +279,7 @@ export function lineMatchesSearch(line: StockCountLine, search: string): boolean
 // MARK: - Loading
 
 const COUNT_COLUMNS =
-  'id, number, status, category_ids, brands, note, started_at, posted_at, cancelled_at, ' +
+  'id, number, status, category_ids, brands, note, started_at, posted_at, cancelled_at, location_id, ' +
   'started_by:profiles!stock_counts_started_by_fkey(email)';
 
 /** Every count, newest first. */
@@ -286,7 +309,7 @@ export async function fetchStockCount(id: string): Promise<StockCountDetail> {
     fetchAllPages<StockCountFrame>((from, to) =>
       supabase
         .from('stock_count_frames')
-        .select('product_unit_id, product_id, barcode, status, seen, outcome')
+        .select('product_unit_id, product_id, barcode, status, seen, outcome, location_id')
         .eq('stock_count_id', id)
         .order('product_unit_id')
         .range(from, to),
@@ -411,16 +434,20 @@ export function postResultMessage(label: string, result: PostCountResult): strin
   const parts = [`${result.adjusted} product${result.adjusted === 1 ? '' : 's'} adjusted`];
   if (result.frames_retired > 0) parts.push(`${result.frames_retired} missing frame${result.frames_retired === 1 ? '' : 's'} retired`);
   if (result.frames_back > 0) parts.push(`${result.frames_back} frame${result.frames_back === 1 ? '' : 's'} back in stock`);
+  const moved = result.frames_moved ?? 0;
+  if (moved > 0) parts.push(`${moved} frame${moved === 1 ? '' : 's'} moved here from another store`);
   return `${label} posted: ${parts.join(', ')}.`;
 }
 
 /**
- * What a frame's outcome becomes once it's seen, from its status. A retired
- * frame goes back in stock only when a stock count retired it, which the
- * server works out; until the screen reloads it shows as one to check.
+ * What a frame's outcome becomes once it's seen, from its status and store. A
+ * retired frame goes back in stock only when a stock count retired it, which
+ * the server works out; until the screen reloads it shows as one to check.
  */
-export function seenFrameOutcome(status: string): FrameOutcome {
-  return status === 'in_stock' ? 'found' : 'check';
+export function seenFrameOutcome(frame: Pick<StockCountFrame, 'status' | 'location_id'>, countStoreId: string): FrameOutcome {
+  if (frame.status === 'in_transit') return 'in_transit';
+  if (frame.status !== 'in_stock') return 'check';
+  return frame.location_id === countStoreId ? 'found' : 'other_store';
 }
 
 export const FRAME_OUTCOME_LABEL: Record<FrameOutcome, string> = {
@@ -431,6 +458,8 @@ export const FRAME_OUTCOME_LABEL: Record<FrameOutcome, string> = {
   new: 'In stock since the count began (received, refunded or returned); left as it is',
   held: 'On a held ticket; left as it is',
   uncounted: 'Racquet not counted; left as it is',
+  other_store: 'Recorded at another store; counted here and moved here when posted',
+  in_transit: 'On its way in a transfer; not counted until the transfer is received',
 };
 
 // MARK: - Changes

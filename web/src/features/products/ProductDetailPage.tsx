@@ -6,6 +6,7 @@ import { fetchProductStockHere } from '../../lib/locations';
 import { PriceHistory } from './PriceHistory';
 import { LastCounted } from './LastCounted';
 import { OtherStores } from './OtherStores';
+import { StoreReorderPoints } from './StoreReorderPoints';
 import { errorMessage } from '../../lib/errors';
 import { Spinner } from '../../components/Spinner';
 import { LoadError } from '../../components/LoadError';
@@ -195,6 +196,7 @@ export function ProductDetailPage() {
           ))}
         </dl>
       </section>
+      <StoreReorderPoints productId={product.id} />
       <PriceHistory productId={product.id} />
     </div>
   );

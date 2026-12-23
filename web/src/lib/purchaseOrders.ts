@@ -41,12 +41,14 @@ export interface PurchaseOrder {
   created_at: string;
   sent_at: string | null;
   closed_at: string | null;
+  /** The store it's delivered to (0161). */
+  location_id: string;
   vendors: { name: string } | null;
   po_lines: PoLine[];
 }
 
 const PO_COLUMNS =
-  'id, number, vendor_id, status, note, created_at, sent_at, closed_at, vendors(name), ' +
+  'id, number, vendor_id, status, note, created_at, sent_at, closed_at, location_id, vendors(name), ' +
   'po_lines(id, line_no, product_id, vendor_sku, qty_ordered, unit_cost, qty_received, products(brand, name, is_serialized))';
 
 /** "PO-1001". */
@@ -171,14 +173,14 @@ export async function fetchPurchaseOrders(): Promise<PurchaseOrder[]> {
 }
 
 /** The vendor's newest draft order, if one is waiting to be sent. */
-export async function fetchOpenDraftForVendor(vendorId: string): Promise<Pick<PurchaseOrder, 'id' | 'number'> | null> {
-  const { data, error } = await supabase
-    .from('purchase_orders')
-    .select('id, number')
-    .eq('vendor_id', vendorId)
-    .eq('status', 'draft')
-    .order('number', { ascending: false })
-    .limit(1);
+/** The newest draft for a vendor, delivered to the given store when one is named. */
+export async function fetchOpenDraftForVendor(
+  vendorId: string,
+  deliverTo: string | null = null,
+): Promise<Pick<PurchaseOrder, 'id' | 'number'> | null> {
+  let query = supabase.from('purchase_orders').select('id, number').eq('vendor_id', vendorId).eq('status', 'draft');
+  if (deliverTo) query = query.eq('location_id', deliverTo);
+  const { data, error } = await query.order('number', { ascending: false }).limit(1);
   if (error) throw error;
   return (data?.[0] as Pick<PurchaseOrder, 'id' | 'number'> | undefined) ?? null;
 }
@@ -208,18 +210,24 @@ export async function fetchPurchaseOrder(id: string): Promise<PurchaseOrder> {
   return data as unknown as PurchaseOrder;
 }
 
-/** Creates (id null) or edits an order; returns its id. Throws the database error. */
+/**
+ * Creates (id null) or edits an order; returns its id. Throws the database
+ * error. deliverTo is the store it's delivered to; null keeps where it was
+ * going (a new order goes to this register's store).
+ */
 export async function savePurchaseOrder(
   id: string | null,
   vendorId: string,
   lines: PoLineDraft[],
   note: string,
+  deliverTo: string | null = null,
 ): Promise<string> {
   const { data, error } = await supabase.rpc('save_purchase_order', {
     p_po_id: id,
     p_vendor_id: vendorId,
     p_lines: poLinesPayload(lines),
     p_note: note.trim() || null,
+    p_location_id: deliverTo,
   });
   if (error) throw error;
   return data as string;

@@ -28,12 +28,13 @@ import {
   type StockCountLine,
 } from '../../lib/stockCounts';
 import { CountDifferences, CountTotals } from './CountDifferences';
+import { useStoreName } from '../transfers/useStoreName';
 
 /**
  * The frame outcomes listed on the review, in this order. Found frames aren't
  * listed, nor are uncounted ones (their racquet is under "Not counted").
  */
-const LISTED_OUTCOMES: FrameOutcome[] = ['missing', 'back_in_stock', 'check', 'held', 'new'];
+const LISTED_OUTCOMES: FrameOutcome[] = ['missing', 'back_in_stock', 'other_store', 'in_transit', 'check', 'held', 'new'];
 
 // An admin reviews an open count: what differs and by how much at cost,
 // products nobody counted (leave them, or count them as 0), and what happens
@@ -42,6 +43,7 @@ const LISTED_OUTCOMES: FrameOutcome[] = ['missing', 'back_in_stock', 'check', 'h
 // since, keeping the ticks and reasons entered (a tick on a product that's
 // been counted since is dropped, and said so).
 export function ReviewStockCountPage() {
+  const storeName = useStoreName();
   const { countId = '' } = useParams();
   const countPath = `/stock-counts/${countId}`;
   useBack(countPath);
@@ -307,6 +309,7 @@ export function ReviewStockCountPage() {
                       </span>{' '}
                       · {labelFor(frame.product_id)}
                       {outcome === 'check' && ` (marked ${frame.status.replace('_', ' ')})`}
+                      {outcome === 'other_store' && ` (recorded at ${storeName(frame.location_id)})`}
                     </li>
                   ))}
                 </ul>

@@ -9,11 +9,14 @@ import { staffLabel } from '../../lib/staff';
 import { fetchCategoryNames } from '../../lib/categoryNames';
 import { countAreaLabel, countLabel, fetchStockCounts, type StockCount } from '../../lib/stockCounts';
 import { StockCountStatusBadge } from './StockCountStatusBadge';
+import { useStore } from '../../app/StoreContext';
 
-// Stock counts: the open one (if any) to carry on with, a button to start one,
-// and every earlier count, newest first.
+// Stock counts: this store's open one (if any) to carry on with, a button to
+// start one, and every earlier count, newest first. Each store counts its own
+// stock, one open count at a time (0162).
 export function StockCountsPage() {
   useBack('/');
+  const { store, hasSeveral, otherStoreName } = useStore();
   const [counts, setCounts] = useState<StockCount[] | null>(null);
   const [categoryNames, setCategoryNames] = useState<Record<string, string>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -36,7 +39,7 @@ export function StockCountsPage() {
   if (loadError) return <LoadError message={loadError} onRetry={() => void load()} />;
   if (!counts) return <Spinner label="Loading stock counts…" />;
 
-  const open = counts.find((count) => count.status === 'open') ?? null;
+  const open = counts.find((count) => count.status === 'open' && count.location_id === store?.id) ?? null;
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
@@ -46,7 +49,7 @@ export function StockCountsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4">
           <div className="text-sm text-slate-700">
             <span className="font-mono font-semibold text-slate-900">{countLabel(open)}</span> is open:{' '}
-            {countAreaLabel(open, categoryNames)}. Only one count can be open at a time.
+            {countAreaLabel(open, categoryNames)}. Only one count {hasSeveral ? 'per store ' : ''}can be open at a time.
           </div>
           <Link
             to={`/stock-counts/${open.id}`}
@@ -77,6 +80,9 @@ export function StockCountsPage() {
                 <span className="space-x-2">
                   <span className="font-mono font-medium text-slate-900">{countLabel(count)}</span>
                   <span className="text-slate-700">{countAreaLabel(count, categoryNames)}</span>
+                  {otherStoreName(count.location_id) && (
+                    <span className="text-xs text-slate-500">at {otherStoreName(count.location_id)}</span>
+                  )}
                   <StockCountStatusBadge status={count.status} />
                 </span>
                 <span className="text-sm text-slate-500">
