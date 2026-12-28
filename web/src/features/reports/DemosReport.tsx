@@ -2,6 +2,7 @@ import type { DateRange } from '../../lib/reportPeriod';
 import { marginPercent, sumOf, type ReportColumn } from './reportColumns';
 import { ReportTable } from './ReportTable';
 import { rangeArgs, useReport } from './useReport';
+import { useReportStoreArgs } from './reportStore';
 
 // Demo program activity by racquet model (report_demos, 0100).
 
@@ -37,7 +38,9 @@ const COLUMNS: ReportColumn<DemoRow>[] = [
 ];
 
 export function DemosReport({ range }: { range: DateRange | null }) {
-  const report = useReport<DemoRow>('report_demos', rangeArgs(range));
+  const storeArgs = useReportStoreArgs();
+  const args = rangeArgs(range);
+  const report = useReport<DemoRow>('report_demos', args && { ...args, ...storeArgs });
   return (
     <ReportTable
       report={report}

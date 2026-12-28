@@ -38,6 +38,8 @@ import { PoProgressBadge } from './PoProgressBadge';
 import { PoReceiptsList } from './PoReceiptsList';
 import { EmailPurchaseOrder } from './EmailPurchaseOrder';
 import { NotificationLog } from '../../components/NotificationLog';
+import { useStore } from '../../app/StoreContext';
+import { useStoreName } from '../transfers/useStoreName';
 
 const inputClass =
   'w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -52,7 +54,7 @@ export function PurchaseOrderPage() {
   // Lines handed over from the reorder suggestions: a new order starts with
   // them; an existing draft adds them to its own lines once it has loaded.
   const location = useLocation();
-  const handedState = location.state as { lines?: PoLineDraft[]; addLines?: PoLineDraft[] } | null;
+  const handedState = location.state as { lines?: PoLineDraft[]; addLines?: PoLineDraft[]; deliverTo?: string | null } | null;
   const handedLines = isNew ? (handedState?.lines ?? []) : [];
   const linesToAdd = useRef<PoLineDraft[]>(isNew ? [] : (handedState?.addLines ?? []));
   // A vendor in the address must be an id (a mistyped link starts with none).
@@ -60,6 +62,8 @@ export function PurchaseOrderPage() {
   const startingVendor = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(vendorParam) ? vendorParam : '';
   const { isAdmin } = useAuth();
   const { confirm } = useDialog();
+  const { store, stores, hasSeveral } = useStore();
+  const storeName = useStoreName();
   useBack(PURCHASE_ORDERS_TAB);
 
   const [order, setOrder] = useState<PurchaseOrder | null>(null);
@@ -68,6 +72,9 @@ export function PurchaseOrderPage() {
   const [vendorId, setVendorId] = useState(startingVendor);
   const [lines, setLines] = useState<PoLineDraft[]>(handedLines);
   const [note, setNote] = useState('');
+  // The store it's delivered to: this register's for a new order (0161).
+  // A new order from one store's reorder list goes to that store.
+  const [deliverTo, setDeliverTo] = useState((isNew && handedState?.deliverTo) || store?.id || '');
   const [dirty, setDirty] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -93,6 +100,7 @@ export function PurchaseOrderPage() {
         setOrder(loaded);
         setVendorId(loaded.vendor_id);
         setNote(loaded.note ?? '');
+        setDeliverTo(loaded.location_id);
         // Lines handed over are added on every load until they're saved, so a
         // second load (React runs effects twice in development) can't drop them.
         // Only a draft takes the handed lines; one sent or closed meanwhile doesn't.
@@ -182,7 +190,7 @@ export function PurchaseOrderPage() {
     setBusy(true);
     setError(null);
     try {
-      const id = await savePurchaseOrder(order?.id ?? null, vendorId, lines, note);
+      const id = await savePurchaseOrder(order?.id ?? null, vendorId, lines, note, hasSeveral ? deliverTo || null : null);
       linesToAdd.current = [];
       setBusy(false);
       if (isNew) {
@@ -301,6 +309,32 @@ export function PurchaseOrderPage() {
             )}
           </p>
         )}
+
+        {hasSeveral &&
+          (editable && !anythingReceived ? (
+            <label className="block max-w-sm space-y-1">
+              <span className="text-xs font-medium text-slate-500">Deliver to</span>
+              <select
+                value={deliverTo}
+                onChange={(e) => {
+                  setDeliverTo(e.target.value);
+                  setDirty(true);
+                }}
+                className={inputClass}
+              >
+                {stores.map((choice) => (
+                  <option key={choice.id} value={choice.id}>
+                    {choice.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p className="text-sm">
+              <span className="text-slate-500">Delivered to: </span>
+              <span className="font-medium text-slate-900">{storeName(deliverTo)}</span>
+            </p>
+          ))}
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

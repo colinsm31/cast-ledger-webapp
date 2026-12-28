@@ -21,6 +21,10 @@ import {
   type ReorderRow,
 } from '../../lib/reorder';
 import { useReport } from '../reports/useReport';
+import { useStore } from '../../app/StoreContext';
+
+/** The store choice for the whole shop at once. */
+const ALL_STORES = 'all';
 
 const inputClass =
   'w-full rounded-lg border border-slate-300 px-2 py-1 text-sm bg-white text-right focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -31,13 +35,17 @@ const inputClass =
 export function ReorderSuggestions() {
   const { settings, error: settingsError } = useSettings();
   const [weeks, setWeeks] = useState<number>(DEFAULT_REORDER_WEEKS);
+  // With several stores, one store's list (this register's at first) or the whole shop's (0161).
+  const { store, stores, hasSeveral } = useStore();
+  const [scope, setScope] = useState<string>(store?.id ?? ALL_STORES);
+  const forStore = hasSeveral && scope !== ALL_STORES ? scope : null;
   // Wait for the shop's time zone before loading, so the list loads once (a
   // second load would wipe typed quantities). If settings can't load, the
   // browser's time zone stands in.
   const timeZone = settings ? (settings.time_zone ?? browserTimeZone() ?? 'UTC') : settingsError ? (browserTimeZone() ?? 'UTC') : null;
   const { rows, error, retry } = useReport<ReorderRow>(
     'report_reorder_suggestions',
-    timeZone ? { p_weeks: weeks, p_time_zone: timeZone } : null,
+    timeZone ? { p_weeks: weeks, p_time_zone: timeZone, p_location_id: forStore } : null,
   );
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [vendorsError, setVendorsError] = useState<string | null>(null);
@@ -62,28 +70,49 @@ export function ReorderSuggestions() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm text-slate-700">
-          Sales over the last
-          <select
-            value={weeks}
-            onChange={(e) => setWeeks(Number(e.target.value))}
-            className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm"
-          >
-            {REORDER_WEEK_CHOICES.map((choice) => (
-              <option key={choice} value={choice}>
-                {choice} weeks
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          {hasSeveral && (
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              For
+              <select
+                value={scope}
+                onChange={(e) => setScope(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm"
+              >
+                {stores.map((choice) => (
+                  <option key={choice.id} value={choice.id}>
+                    {choice.name}
+                  </option>
+                ))}
+                <option value={ALL_STORES}>All stores together</option>
+              </select>
+            </label>
+          )}
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            Sales over the last
+            <select
+              value={weeks}
+              onChange={(e) => setWeeks(Number(e.target.value))}
+              className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm"
+            >
+              {REORDER_WEEK_CHOICES.map((choice) => (
+                <option key={choice} value={choice}>
+                  {choice} weeks
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <CsvButton
           disabled={!rows || rows.length === 0}
-          onClick={() => rows && downloadCsv(csvFileNameForToday('reorder-suggestions'), reorderCsv(rows, weeks))}
+          onClick={() => rows && downloadCsv(csvFileNameForToday('reorder-suggestions'), reorderCsv(rows, weeks, hasSeveral))}
         />
       </div>
       <p className="text-xs text-slate-500">
         Products at or below their reorder point (on hand, or available after string promised to open jobs). Sold
-        includes string used on jobs. Suggested = reorder point + sold in the period − available − on order.
+        includes string used on jobs. Suggested = reorder point + sold in the period − available − on order
+        {hasSeveral && ' − on the way from another store'}.
+        {forStore && ' Sales, orders and stock are this store\'s; Other stores shows what the rest have.'}
       </p>
       {vendorsError && <LoadError message={vendorsError} onRetry={() => void loadVendors()} />}
       {!rows ? (
@@ -94,7 +123,14 @@ export function ReorderSuggestions() {
         </p>
       ) : (
         groups.map((group) => (
-          <VendorGroup key={`${group.vendorId ?? 'none'}-${weeks}`} group={group} weeks={weeks} vendors={vendors} />
+          <VendorGroup
+            key={`${group.vendorId ?? 'none'}-${weeks}-${scope}`}
+            group={group}
+            weeks={weeks}
+            vendors={vendors}
+            withStores={hasSeveral}
+            deliverTo={forStore}
+          />
         ))
       )}
     </div>
@@ -103,7 +139,17 @@ export function ReorderSuggestions() {
 
 // MARK: - One vendor's group
 
-function VendorGroup({ group, weeks, vendors }: { group: ReorderGroup; weeks: number; vendors: Vendor[] }) {
+interface VendorGroupProps {
+  group: ReorderGroup;
+  weeks: number;
+  vendors: Vendor[];
+  /** Several stores: show what's on the way (and, for one store, at the others). */
+  withStores: boolean;
+  /** The store an order started here is delivered to; null for the whole shop's list. */
+  deliverTo: string | null;
+}
+
+function VendorGroup({ group, weeks, vendors, withStores, deliverTo }: VendorGroupProps) {
   const navigate = useNavigate();
   const { choose } = useDialog();
   const [qty, setQty] = useState<Record<string, string>>(() =>
@@ -142,7 +188,7 @@ function VendorGroup({ group, weeks, vendors }: { group: ReorderGroup; weeks: nu
     // A draft already waiting for this vendor: add to it rather than start a second order.
     let draft: Awaited<ReturnType<typeof fetchOpenDraftForVendor>> = null;
     try {
-      draft = await fetchOpenDraftForVendor(orderVendorId);
+      draft = await fetchOpenDraftForVendor(orderVendorId, deliverTo);
     } catch (err) {
       setBusy(false);
       setError(errorMessage(err));
@@ -165,7 +211,9 @@ function VendorGroup({ group, weeks, vendors }: { group: ReorderGroup; weeks: nu
         return;
       }
     }
-    navigate(`/purchase-orders/new?vendor=${encodeURIComponent(orderVendorId)}`, { state: { lines: result.lines } });
+    navigate(`/purchase-orders/new?vendor=${encodeURIComponent(orderVendorId)}`, {
+      state: { lines: result.lines, deliverTo },
+    });
   }
 
   return (
@@ -184,6 +232,8 @@ function VendorGroup({ group, weeks, vendors }: { group: ReorderGroup; weeks: nu
               <th className="py-2 pr-2 text-right font-medium">On hand</th>
               <th className="py-2 pr-2 text-right font-medium">Available</th>
               <th className="py-2 pr-2 text-right font-medium">On order</th>
+              {withStores && <th className="py-2 pr-2 text-right font-medium">On the way</th>}
+              {withStores && deliverTo && <th className="py-2 pr-2 text-right font-medium">Other stores</th>}
               <th className="py-2 pr-2 text-right font-medium">Sold ({weeks} wk)</th>
               <th className="w-24 py-2 text-right font-medium">Order</th>
             </tr>
@@ -207,6 +257,8 @@ function VendorGroup({ group, weeks, vendors }: { group: ReorderGroup; weeks: nu
                 <td className="py-2 pr-2 text-right">{Number(row.on_hand)}</td>
                 <td className="py-2 pr-2 text-right">{Number(row.available)}</td>
                 <td className="py-2 pr-2 text-right">{Number(row.on_order)}</td>
+                {withStores && <td className="py-2 pr-2 text-right">{Number(row.on_the_way)}</td>}
+                {withStores && deliverTo && <td className="py-2 pr-2 text-right">{Number(row.other_stores)}</td>}
                 <td className="py-2 pr-2 text-right">{Number(row.sold)}</td>
                 <td className="py-2 text-right">
                   <input

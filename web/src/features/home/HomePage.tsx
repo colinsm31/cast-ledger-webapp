@@ -13,6 +13,8 @@ import { useScannerCapture } from '../scan/useScannerCapture';
 import { useLatestRequest } from '../../lib/latestRequest';
 import { ScanFlowParams, sellProductPath, withParams } from '../scan/scanFlow';
 import { AdminReminder } from './AdminReminder';
+import { TransfersReminder } from './TransfersReminder';
+import { useStore } from '../../app/StoreContext';
 
 type UpcResult =
   | { kind: 'idle' }
@@ -24,6 +26,7 @@ type UpcResult =
 export function HomePage() {
   const navigate = useNavigate();
   const { user, isAdmin } = useAuth();
+  const { hasSeveral } = useStore();
   const heldSale = useHeldSale(user?.id);
   const heldCount = heldSale?.lines.reduce((n, l) => n + l.qty, 0) ?? 0;
   const [query, setQuery] = useState('');
@@ -158,6 +161,7 @@ export function HomePage() {
       )}
 
       {isAdmin && <AdminReminder />}
+      {hasSeveral && <TransfersReminder />}
 
       <div className="space-y-2">
         <h1 className="text-xl font-bold text-slate-900">AceStock</h1>
@@ -251,6 +255,7 @@ export function HomePage() {
         {isAdmin && <NavCard to="/reports" label="Reports" />}
         <NavCard to="/purchasing" label="Purchasing" />
         <NavCard to="/stock-counts" label="Stock Counts" />
+        {hasSeveral && <NavCard to="/transfers" label="Transfers" />}
       </div>
 
       {user?.email && (

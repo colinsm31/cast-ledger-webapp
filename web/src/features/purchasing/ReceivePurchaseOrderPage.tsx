@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useBack, useConfirmLeave, useUnsavedChanges } from '../../app/BackContext';
 import { useDialog } from '../../components/Dialog';
 import { LoadError } from '../../components/LoadError';
+import { useStore } from '../../app/StoreContext';
 import { Spinner } from '../../components/Spinner';
 import { errorMessage } from '../../lib/errors';
 import {
@@ -30,6 +31,7 @@ export function ReceivePurchaseOrderPage() {
   const { poId = '' } = useParams<{ poId: string }>();
   const navigate = useNavigate();
   const { confirm } = useDialog();
+  const { otherStoreName } = useStore();
   const orderPath = `/purchase-orders/${poId}`;
   useBack(orderPath);
 
@@ -126,6 +128,8 @@ export function ReceivePurchaseOrderPage() {
   }
 
   const openLines = order.po_lines.filter((line) => lineOpenQty(line, order.status) > 0);
+  // Checked in here, it still goes into the store the order is for (0161).
+  const deliveredElsewhere = otherStoreName(order.location_id);
 
   return (
     <div className="max-w-3xl space-y-5">
@@ -133,6 +137,11 @@ export function ReceivePurchaseOrderPage() {
         <h1 className="text-xl font-bold text-slate-900">Receive {poLabel(order)}</h1>
         <p className="text-sm text-slate-500">{order.vendors?.name}</p>
       </div>
+      {deliveredElsewhere && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {poLabel(order)} is for {deliveredElsewhere}: what you check in goes into {deliveredElsewhere}'s stock, not this store's.
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-slate-600">Enter how many of each arrived. Leave a line empty if none came.</p>

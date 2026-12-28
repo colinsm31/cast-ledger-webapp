@@ -4,6 +4,7 @@ import type { DateRange } from '../../lib/reportPeriod';
 import type { ReportColumn } from './reportColumns';
 import { ReportTable } from './ReportTable';
 import { rangeArgs, useReport } from './useReport';
+import { useReportStoreArgs } from './reportStore';
 import { totalsByPerson, type PersonTotals, type PriceChangeKind, type PriceChangeRow } from './priceChanges';
 
 // Discounts and price changes by who made or approved them (report_price_changes, 0096).
@@ -42,7 +43,9 @@ const DETAIL_COLUMNS: ReportColumn<PriceChangeRow>[] = [
 
 export function PriceChangesReport({ range }: { range: DateRange | null }) {
   const [view, setView] = useState<'person' | 'detail'>('person');
-  const report = useReport<PriceChangeRow>('report_price_changes', rangeArgs(range));
+  const storeArgs = useReportStoreArgs();
+  const args = rangeArgs(range);
+  const report = useReport<PriceChangeRow>('report_price_changes', args && { ...args, ...storeArgs });
   const people = useMemo(() => (report.rows ? totalsByPerson(report.rows) : null), [report.rows]);
   return (
     <div className="space-y-3">

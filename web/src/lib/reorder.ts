@@ -25,6 +25,10 @@ export interface ReorderRow {
   on_hand: number;
   available: number;
   on_order: number;
+  /** Sent from another store and not in yet (0161). */
+  on_the_way: number;
+  /** What the other stores have, for one store's list (0161). */
+  other_stores: number;
   sold: number;
   suggested_qty: number;
 }
@@ -102,9 +106,12 @@ export function suggestionsToLines(
   return { lines };
 }
 
-export function reorderCsv(rows: ReorderRow[], weeks: number): string {
+/** The list as a spreadsheet; with several stores it adds what's on the way and at the other stores. */
+export function reorderCsv(rows: ReorderRow[], weeks: number, withStores = false): string {
+  const storeHeaders = withStores ? ['On the way', 'Other stores'] : [];
   return toCsv(
-    ['Vendor', 'Product', 'Vendor SKU', 'Reorder point', 'On hand', 'Available', 'On order', `Sold (${weeks} weeks)`, 'Suggested', 'Unit cost'],
+    ['Vendor', 'Product', 'Vendor SKU', 'Reorder point', 'On hand', 'Available', 'On order', ...storeHeaders,
+     `Sold (${weeks} weeks)`, 'Suggested', 'Unit cost'],
     rows.map((row) => [
       row.vendor ?? NO_VENDOR_LABEL,
       row.product,
@@ -113,6 +120,7 @@ export function reorderCsv(rows: ReorderRow[], weeks: number): string {
       Number(row.on_hand),
       Number(row.available),
       Number(row.on_order),
+      ...(withStores ? [Number(row.on_the_way), Number(row.other_stores)] : []),
       Number(row.sold),
       Number(row.suggested_qty),
       csvMoney(row.cost),

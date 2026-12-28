@@ -5,6 +5,7 @@ import type { DateRange } from '../../lib/reportPeriod';
 import { formatReportValue, type ReportColumn } from './reportColumns';
 import { ReportTable } from './ReportTable';
 import { rangeArgs, useReport } from './useReport';
+import { useReportFileName, useReportStoreArgs } from './reportStore';
 
 // Stringing volume and revenue (report_stringing_summary, report_stringing; 0099).
 
@@ -62,7 +63,10 @@ function summaryCsv(totals: StringingSummary): string {
 }
 
 export function StringingReport({ range }: { range: DateRange | null }) {
-  const args = rangeArgs(range);
+  const storeArgs = useReportStoreArgs();
+  const fileName = useReportFileName();
+  const period = rangeArgs(range);
+  const args = period && { ...period, ...storeArgs };
   const summary = useReport<StringingSummary>('report_stringing_summary', args);
   const stringers = useReport<StringerRow>('report_stringing', args);
   const totals = summary.rows?.[0] ?? null;
@@ -71,7 +75,7 @@ export function StringingReport({ range }: { range: DateRange | null }) {
       {summary.error && <LoadError message={summary.error} onRetry={summary.retry} />}
       {totals && range && (
         <div className="flex justify-end">
-          <CsvButton onClick={() => downloadCsv(csvFileName('stringing-summary', range), summaryCsv(totals))} />
+          <CsvButton onClick={() => downloadCsv(csvFileName(fileName('stringing-summary'), range), summaryCsv(totals))} />
         </div>
       )}
       {totals && (

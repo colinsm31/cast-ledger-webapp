@@ -15,6 +15,8 @@ const row = (patch: Partial<ReorderRow>): ReorderRow => ({
   on_hand: 2,
   available: 2,
   on_order: 0,
+  on_the_way: 0,
+  other_stores: 0,
   sold: 5,
   suggested_qty: 9,
   ...patch,
@@ -74,5 +76,11 @@ describe('reorderCsv', () => {
     const text = reorderCsv([row({ vendor: null })], 8);
     expect(text.split('\r\n')[0]).toContain('Sold (8 weeks)');
     expect(text.split('\r\n')[1]).toBe('No vendor,Lux ALU,LX-1,6,2,2,0,5,9,8.00');
+  });
+
+  it('adds what is on the way and at the other stores when there are several', () => {
+    const text = reorderCsv([row({ on_the_way: 2, other_stores: 7 })], 8, true);
+    expect(text.split('\r\n')[0]).toContain('On order,On the way,Other stores,Sold (8 weeks)');
+    expect(text.split('\r\n')[1]).toBe('String House,Lux ALU,LX-1,6,2,2,0,2,7,5,9,8.00');
   });
 });

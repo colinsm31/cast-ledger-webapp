@@ -34,6 +34,7 @@ import {
 } from '../../lib/imports';
 import { useLatestRequest } from '../../lib/latestRequest';
 import { ColumnChooser } from './ColumnChooser';
+import { useStore } from '../../app/StoreContext';
 import { ImportPreview } from './ImportPreview';
 
 interface ImportFile {
@@ -58,6 +59,9 @@ export function ImportPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [source, setSource] = useState<string>(ADVANTAGE_SOURCE);
   const [kind, setKind] = useState<ImportKind>('product');
+  // With several stores, the store a product file's stock goes to (0163): this register's at first.
+  const { store, stores, hasSeveral } = useStore();
+  const [stockStore, setStockStore] = useState(store?.id ?? '');
   const [file, setFile] = useState<ImportFile | null>(null);
   const [mapping, setMapping] = useState<ImportMapping | null>(null);
   const [staged, setStaged] = useState<string | null>(null);
@@ -177,6 +181,7 @@ export function ImportPage() {
         newCategories: usedNewCategories(mapping),
         newAttributes: newAttributes(mapping),
         rows,
+        locationId: hasSeveral ? stockStore || null : null,
       });
       setStaged(batchId);
       setFileBatch(batchId);
@@ -299,6 +304,24 @@ export function ImportPage() {
                 <option value="customer">Customers</option>
               </select>
             </label>
+            {hasSeveral && kind === 'product' && (
+              <label className="space-y-1 text-sm">
+                <span className="text-slate-600">Stock goes to</span>
+                <select
+                  aria-label="Store the stock goes to"
+                  value={stockStore}
+                  disabled={reading}
+                  onChange={(e) => setStockStore(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 px-2 py-1.5"
+                >
+                  {stores.map((choice) => (
+                    <option key={choice.id} value={choice.id}>
+                      {choice.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
           <label className="block space-y-1 text-sm">
             <span className="text-slate-600">CSV file</span>

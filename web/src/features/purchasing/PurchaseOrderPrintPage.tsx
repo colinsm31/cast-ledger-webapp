@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { useStore } from '../../app/StoreContext';
 import { LoadError } from '../../components/LoadError';
 import { PrintToolbar } from '../../components/PrintToolbar';
 import { Spinner } from '../../components/Spinner';
 import { formatDate } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
+import { locationAddress } from '../../lib/locations';
 import { formatMoney } from '../../lib/money';
 import {
   fetchPurchaseOrder,
@@ -20,10 +22,12 @@ import { fetchVendor, type Vendor } from '../../lib/vendors';
 
 // A purchase order ready to print or save as a PDF (the print dialog's "Save
 // as PDF"), on letter paper. Outside the app's frame, like a receipt, so only
-// the order prints. Same content as the emailed order (0123).
+// the order prints. Same content as the emailed order (0123): the address is
+// the store it's delivered to, named when there are several (0161).
 export function PurchaseOrderPrintPage() {
   const { poId = '' } = useParams<{ poId: string }>();
   const { settings } = useSettings();
+  const { allStores, hasSeveral } = useStore();
   const [order, setOrder] = useState<PurchaseOrder | null>(null);
   const [vendor, setVendor] = useState<Vendor | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +47,8 @@ export function PurchaseOrderPrintPage() {
     void load();
   }, [load]);
 
-  const addressLines = (settings?.shop_address ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
+  const deliverTo = allStores.find((store) => store.id === order?.location_id);
+  const addressLines = (locationAddress(deliverTo, settings?.shop_address ?? null) ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
   const anyCost = order?.po_lines.some((line) => line.unit_cost != null) ?? false;
 
   return (
@@ -79,6 +84,7 @@ export function PurchaseOrderPrintPage() {
           <table className="mb-6">
             <tbody>
               <DetailRow label="Vendor" value={vendor.name} />
+              {hasSeveral && deliverTo && <DetailRow label="Ship to" value={deliverTo.name} />}
               {vendor.contact_name && <DetailRow label="Attention" value={vendor.contact_name} />}
               {vendor.account_number && <DetailRow label="Our account" value={vendor.account_number} />}
               {vendor.terms && <DetailRow label="Terms" value={vendor.terms} />}

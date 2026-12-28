@@ -28,8 +28,8 @@ vi.mock('./supabase', () => ({
 const locations = await import('./locations');
 const { rememberLocation, forgetLocation } = await import('./deviceStore');
 
-const main = { id: 'main', name: 'Main store', address: null, tax_rate: null, is_active: true };
-const east = { id: 'east', name: 'Eastside', address: '2 East St', tax_rate: 7.5, is_active: true };
+const main = { id: 'main', name: 'Main store', address: null, tax_rate: null, uses_shop_reorder_points: true, is_active: true };
+const east = { id: 'east', name: 'Eastside', address: '2 East St', tax_rate: 7.5, uses_shop_reorder_points: true, is_active: true };
 
 afterEach(() => {
   forgetLocation();

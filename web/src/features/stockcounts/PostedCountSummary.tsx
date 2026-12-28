@@ -6,6 +6,7 @@ import {
   countedProductLabel,
   fetchCountFrameChanges,
   fetchCountReview,
+  frameChangeText,
   reviewTotals,
   type CountFrameChange,
   type CountReviewRow,
@@ -14,7 +15,7 @@ import {
 import { CountDifferences, CountTotals } from './CountDifferences';
 
 // What a posted count changed: each difference as posted (with its reason)
-// and the frames it retired or put back in stock.
+// and the frames it retired, put back in stock or moved here from another store.
 export function PostedCountSummary({ countId, lines }: { countId: string; lines: StockCountLine[] }) {
   const [rows, setRows] = useState<CountReviewRow[] | null>(null);
   const [frameChanges, setFrameChanges] = useState<CountFrameChange[]>([]);
@@ -69,7 +70,7 @@ export function PostedCountSummary({ countId, lines }: { countId: string; lines:
               <span className={change.product_units?.barcode ? 'font-mono' : 'italic text-slate-500'}>
                 {change.product_units?.barcode ?? 'No barcode'}
               </span>{' '}
-              · {labelFor(change.product_units?.product_id)}: {change.to_status === 'retired' ? 'retired' : 'back in stock'}
+              · {labelFor(change.product_units?.product_id)}: {frameChangeText(change)}
               {change.reason ? ` (${change.reason})` : ''}
             </li>
           ))}

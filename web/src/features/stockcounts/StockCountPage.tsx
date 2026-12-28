@@ -30,6 +30,7 @@ import {
 } from '../../lib/stockCounts';
 import { CountFramesRow, CountQtyRow } from './CountLineRows';
 import { CountScanBox, type CountScanHandle } from './CountScanBox';
+import { useStore } from '../../app/StoreContext';
 import { PostedCountSummary } from './PostedCountSummary';
 import { StockCountStatusBadge } from './StockCountStatusBadge';
 
@@ -41,6 +42,7 @@ type LineFilter = 'all' | 'uncounted' | 'counted';
 export function StockCountPage() {
   useBack(STOCK_COUNTS_PATH);
   const { isAdmin } = useAuth();
+  const { otherStoreName } = useStore();
   const navigate = useNavigate();
   const { countId = '' } = useParams();
   const [detail, setDetail] = useState<StockCountDetail | null>(null);
@@ -112,7 +114,7 @@ export function StockCountPage() {
           ...latest,
           frames: latest.frames.map((frame) =>
             frame.product_unit_id === result.unit_id
-              ? { ...frame, seen: true, outcome: seenFrameOutcome(frame.status) }
+              ? { ...frame, seen: true, outcome: seenFrameOutcome(frame, latest.count.location_id) }
               : frame,
           ),
         };
@@ -208,6 +210,9 @@ export function StockCountPage() {
   const { count, lines, frames } = detail;
   const progress = countProgress(lines, frames);
   const isOpen = count.status === 'open';
+  // Another store's count can be looked at (and posted by an admin) but only counted at that store (0162).
+  const countedElsewhere = otherStoreName(count.location_id);
+  const canCount = isOpen && !countedElsewhere;
   // Staff counting an open count aren't told how many frames there are.
   const showFrameTotals = isAdmin || !isOpen;
 
@@ -241,7 +246,13 @@ export function StockCountPage() {
 
       {count.status === 'posted' && <PostedCountSummary countId={count.id} lines={lines} />}
 
-      {isOpen && (
+      {isOpen && countedElsewhere && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {countLabel(count)} is counting {countedElsewhere}'s stock. Switch to {countedElsewhere} to count in it.
+        </p>
+      )}
+
+      {canCount && (
         <CountScanBox
           countId={count.id}
           onCounted={applyScan}
@@ -282,7 +293,7 @@ export function StockCountPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => {
-            if (isOpen) catchSearchScan(e, search, setSearch);
+            if (canCount) catchSearchScan(e, search, setSearch);
           }}
           placeholder="Find a product"
           aria-label="Find a product in the count"
@@ -319,11 +330,11 @@ export function StockCountPage() {
                         line={line}
                         frames={framesForProduct(frames, line.product_id)}
                         onSetSeen={saveSeen}
-                        readOnly={!isOpen}
+                        readOnly={!canCount}
                         showTotal={showFrameTotals}
                       />
                     ) : (
-                      <CountQtyRow key={line.id} line={line} onSave={saveQty} onScan={sendScan} readOnly={!isOpen} />
+                      <CountQtyRow key={line.id} line={line} onSave={saveQty} onScan={sendScan} readOnly={!canCount} />
                     ),
                   )}
                 </ul>

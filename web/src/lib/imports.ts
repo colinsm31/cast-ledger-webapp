@@ -124,6 +124,8 @@ export async function stageImport(input: {
   newCategories: NewCategory[];
   newAttributes: NewAttribute[];
   rows: { rowNo: number; data: ImportRowData }[];
+  /** The store its stock goes to (0163); left out, this register's. */
+  locationId?: string | null;
 }): Promise<{ batchId: string; summary: ImportSummary }> {
   const batchId = crypto.randomUUID();
   const { error: batchError } = await supabase.from('import_batches').insert({
@@ -133,6 +135,7 @@ export async function stageImport(input: {
     new_categories: input.newCategories,
     new_attributes: input.newAttributes,
     row_count: input.rows.length,
+    ...(input.locationId ? { location_id: input.locationId } : {}),
   });
   if (batchError) throw batchError;
 

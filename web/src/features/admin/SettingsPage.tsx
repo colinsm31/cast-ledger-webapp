@@ -10,6 +10,7 @@ import { LoadError } from '../../components/LoadError';
 import { useBack } from '../../app/BackContext';
 import { ReadyTemplateFields } from './ReadyTemplateFields';
 import { DrawersSettings } from './DrawersSettings';
+import { StoresSettings } from './StoresSettings';
 
 const inputClass =
   'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -295,6 +296,10 @@ export function SettingsPage() {
       >
         {saving ? 'Saving…' : 'Save settings'}
       </button>
+
+      <div id="stores" className="scroll-mt-4">
+        <StoresSettings />
+      </div>
 
       <div id="drawers" className="scroll-mt-4">
         <DrawersSettings />

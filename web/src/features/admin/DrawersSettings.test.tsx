@@ -23,7 +23,12 @@ vi.mock('../../lib/supabase', () => ({
 }));
 vi.mock('../../lib/drawers', async (original) => ({
   ...(await original<typeof import('../../lib/drawers')>()),
-  fetchDrawers: vi.fn(async () => drawers),
+  fetchDrawers: (locationId?: string) => fetchDrawers(locationId),
+}));
+const fetchDrawers = vi.fn(async (_locationId?: string) => drawers);
+let stores: { id: string; name: string }[] = [];
+vi.mock('../../app/StoreContext', () => ({
+  useStore: () => ({ store: stores[0] ?? null, stores, hasSeveral: stores.length > 1 }),
 }));
 
 const { DrawersSettings } = await import('./DrawersSettings');
@@ -31,6 +36,7 @@ const { DrawersSettings } = await import('./DrawersSettings');
 afterEach(() => {
   cleanup();
   writes.length = 0;
+  stores = [];
   writeError = null;
 });
 
@@ -48,6 +54,20 @@ describe('DrawersSettings', () => {
 
     fireEvent.click(screen.getByRole('checkbox'));
     await waitFor(() => expect(writes).toContainEqual({ table: 'drawers', kind: 'update', values: { is_active: false }, id: 'd-1' }));
+  });
+
+  it('manages another store’s drawers too', async () => {
+    stores = [{ id: 'main', name: 'Main store' }, { id: 'east', name: 'Eastside' }];
+    render(<DrawersSettings />);
+    expect(await screen.findByText('Cash drawers at Main store')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Store whose drawers to show'), { target: { value: 'east' } });
+    await waitFor(() => expect(fetchDrawers).toHaveBeenLastCalledWith('east'));
+    expect(screen.getByText('Cash drawers at Eastside')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('New drawer name'), { target: { value: 'East till' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add drawer' }));
+    await waitFor(() =>
+      expect(writes).toContainEqual({ table: 'drawers', kind: 'insert', values: { name: 'East till', location_id: 'east' } }),
+    );
   });
 
   it('asks for a name and shows a refused write', async () => {

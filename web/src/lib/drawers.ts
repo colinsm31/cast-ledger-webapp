@@ -102,9 +102,9 @@ export async function fetchCashSummary(sessionId: string): Promise<DrawerCashSum
   };
 }
 
-/** This store's drawers. */
-export async function fetchDrawers(): Promise<Drawer[]> {
-  const { data, error } = await atLocation(supabase.from('drawers').select('id, name, is_active')).order('name');
+/** A store's drawers: this device's unless another is named. */
+export async function fetchDrawers(locationId: string | null = deviceLocationId()): Promise<Drawer[]> {
+  const { data, error } = await atLocation(supabase.from('drawers').select('id, name, is_active'), locationId).order('name');
   if (error) throw new Error(`Couldn't load the drawers: ${errorMessage(error)}`);
   return (data ?? []) as Drawer[];
 }
@@ -179,11 +179,18 @@ export async function recordMovement(
 
 // MARK: - This device's drawer
 
+// Kept by store, so two tabs at different stores don't share a drawer. The
+// plain key is from before that (0166) or before the store is known.
 const STORAGE_KEY = 'acestock.drawerId';
+
+function storageKey(): string {
+  const locationId = deviceLocationId();
+  return locationId ? `${STORAGE_KEY}.${locationId}` : STORAGE_KEY;
+}
 
 export function rememberedDrawerId(): string | null {
   try {
-    return localStorage.getItem(STORAGE_KEY);
+    return localStorage.getItem(storageKey()) ?? localStorage.getItem(STORAGE_KEY);
   } catch {
     return null;
   }
@@ -191,7 +198,8 @@ export function rememberedDrawerId(): string | null {
 
 export function rememberDrawer(drawerId: string) {
   try {
-    localStorage.setItem(STORAGE_KEY, drawerId);
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.setItem(storageKey(), drawerId);
   } catch {
     // Blocked storage just means choosing the drawer again next time.
   }
@@ -200,6 +208,7 @@ export function rememberDrawer(drawerId: string) {
 export function forgetDrawer() {
   try {
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(storageKey());
   } catch {
     // Nothing remembered to forget.
   }

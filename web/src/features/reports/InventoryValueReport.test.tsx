@@ -5,7 +5,8 @@ import { inventoryByGroup, type InventoryValueRow } from './inventoryValue';
 
 const item = (over: Partial<InventoryValueRow>): InventoryValueRow => ({
   product_id: 'p', product: 'P', category: 'Strings', brand: 'Head', is_serialized: false, on_hand: 1, cost: 2,
-  sell_price: 5, value_at_cost: 2, retail_value: 5, demo_frames: 0, demo_value_at_cost: null, ...over,
+  sell_price: 5, value_at_cost: 2, retail_value: 5, demo_frames: 0, demo_value_at_cost: null,
+  on_the_way: 0, on_the_way_value_at_cost: null, ...over,
 });
 const rows = [
   item({ product_id: 'p1', product: 'Head String', on_hand: 10, value_at_cost: 80, retail_value: 200 }),
@@ -28,8 +29,8 @@ afterEach(() => {
 describe('inventoryByGroup', () => {
   it('adds products up by category, most valuable first, counting those without a cost', () => {
     expect(inventoryByGroup(rows, 'category')).toEqual([
-      { name: 'Racquets', products: 1, on_hand: 2, value_at_cost: 300, retail_value: 500, without_cost: 0, demo_frames: 2, demo_value_at_cost: 300 },
-      { name: 'Strings', products: 2, on_hand: 13, value_at_cost: 80, retail_value: 227, without_cost: 1, demo_frames: 0, demo_value_at_cost: 0 },
+      { name: 'Racquets', products: 1, on_hand: 2, value_at_cost: 300, retail_value: 500, without_cost: 0, on_the_way: 0, on_the_way_value_at_cost: 0, demo_frames: 2, demo_value_at_cost: 300 },
+      { name: 'Strings', products: 2, on_hand: 13, value_at_cost: 80, retail_value: 227, without_cost: 1, on_the_way: 0, on_the_way_value_at_cost: 0, demo_frames: 0, demo_value_at_cost: 0 },
     ]);
   });
   it('names a missing brand', () => {

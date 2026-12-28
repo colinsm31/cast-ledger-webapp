@@ -27,6 +27,8 @@ export interface HeldSale {
   deliverAfter: boolean;
   /** The whole ticket's discount box, as typed. Missing on older tickets. */
   ticketDiscount?: string;
+  /** The store the ticket was started at (0165); missing on older tickets. */
+  locationId?: string | null;
 }
 
 // One saved ticket per staff member, so one person's ticket is never shown
