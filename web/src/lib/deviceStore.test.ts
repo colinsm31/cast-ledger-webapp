@@ -67,6 +67,12 @@ describe('naming the store on requests', () => {
     expect(sent.mock.calls[0][1]?.method).toBe('POST');
   });
 
+  it('leaves the store a request already names', async () => {
+    deviceStore.rememberLocation('east');
+    await deviceStore.withDeviceLocation(sent)('https://x.test/rest/v1/rpc/record_sale', { headers: { 'x-acestock-location': 'main' } });
+    expect(new Headers(sent.mock.calls[0][1]?.headers).get('x-acestock-location')).toBe('main');
+  });
+
   it('leaves sign-in and Edge Functions alone, and everything until the store is known', async () => {
     const send = deviceStore.withDeviceLocation(sent);
     await send('https://x.test/rest/v1/locations', {});

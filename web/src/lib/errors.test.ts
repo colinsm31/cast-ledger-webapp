@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { errorMessage } from './errors';
+import { CONNECTION_MESSAGE, errorMessage } from './errors';
 
 describe('errorMessage', () => {
   it("uses the error's own message", () => {
@@ -16,6 +16,19 @@ describe('errorMessage', () => {
 
   it('turns a too-large number into plain words', () => {
     expect(errorMessage({ message: 'numeric field overflow' })).toBe('That number is too large to save.');
+  });
+
+  it("says plainly that the server can't be reached, however the browser words it", () => {
+    for (const message of [
+      'TypeError: Failed to fetch',
+      'TypeError: Load failed',
+      'TypeError: NetworkError when attempting to fetch resource.',
+      'TimeoutError: signal timed out',
+      'AbortError: This operation was aborted',
+      '<html><body>503 Service Unavailable</body></html>',
+    ]) {
+      expect(errorMessage({ message })).toBe(CONNECTION_MESSAGE);
+    }
   });
 
   it('falls back when there is no message', () => {

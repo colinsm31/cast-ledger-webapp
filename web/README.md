@@ -28,6 +28,8 @@ repo), put the local URL and anon key in `.env.localdb.local` and run
 - `npm run build`: typecheck (`tsc -b`) + production build to `dist/`
 - `npm run preview`: serve the production build locally
 - `npm run lint`: lint (oxlint)
+- `node scripts/flaky-proxy.mjs`: a bad connection on demand between the app and the local
+  stack (drops, lost replies, error pages), to try the register against; see the file's top
 - `npm test`: unit tests (Vitest), e.g. register money math and barcode handling
 - `npm run coverage`: unit tests with coverage. Open `coverage/index.html` to see the untested lines.
 - `npm run coverage:check`: fails if coverage dropped below `coverage-baseline.json`

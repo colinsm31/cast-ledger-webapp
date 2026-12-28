@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
-import { withRegisterDrawer } from '../../lib/drawers';
 import { RegisterDrawerNotice } from '../drawer/RegisterDrawerNotice';
 import { DayClosedNotice } from '../endofday/DayClosedNotice';
 import { useStore } from '../../app/StoreContext';
@@ -10,10 +9,12 @@ import type { Customer, ProductUnitStatus } from '../../types/domain';
 import { unitUnavailableMessage } from '../../lib/unitStatus';
 import { customerName, customerNameLastFirst, inactiveGiftCardMessage } from '../../types/domain';
 import { errorMessage } from '../../lib/errors';
+import { isSaleAlreadySavedError, newSaleAttempt, sendSale, type SaleAttempt } from '../../lib/saleAttempt';
+import { SaleSavedCheck } from './SaleSavedCheck';
 import { useCustomerMatches } from '../../lib/customerSearch';
 import { createCustomer, newCustomerFormFrom, newCustomerRow, type NewCustomerForm } from '../../lib/newCustomer';
 import { formatPhone } from '../../lib/phone';
-import { clearHeldSale, getHeldSale, setHeldSale } from '../../lib/heldSale';
+import { clearHeldSale, getHeldSale, setHeldSale, type HeldSale } from '../../lib/heldSale';
 import { useSettings } from '../../lib/settings';
 import { LoadError } from '../../components/LoadError';
 import { computeSaleTotals, fromCents, lineTotalCents, toCents } from '../../lib/saleMath';
@@ -126,6 +127,15 @@ export function NewSalePage() {
   const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // The id this ticket's sale will have, kept for the ticket's whole life so
+  // it can't be saved twice (0167).
+  const [saleId, setSaleId] = useState<string>(() => crypto.randomUUID());
+  // The sale as sent, until the server answers; and, once an answer was lost,
+  // how to find out: 'send' it again, or only 'look' (a ticket come back to).
+  const [attempt, setAttempt] = useState<SaleAttempt | null>(null);
+  const [checking, setChecking] = useState<'send' | 'look' | null>(null);
+  // Set when this ticket's sale turns out to be saved with other contents.
+  const [savedSaleId, setSavedSaleId] = useState<string | null>(null);
   const [choosingPayment, setChoosingPayment] = useState(false);
   // The server's quote the payment screen charges, and why it differs from the
   // ticket if it does. Bumping paymentKey restarts the payment screen.
@@ -205,12 +215,16 @@ export function NewSalePage() {
     focusScan();
   }, []);
 
-  // Resume the ticket saved when the register was last left. Returns what was
-  // restored so callers can add to it straight away.
-  function restoreHeldSale(): { lines: CartLine[]; customer: Customer | null } {
+  // Resume the ticket saved when the register was last left.
+  function restoreHeldSale() {
     const held = getHeldSale(user?.id);
     const heldLines = (held?.lines ?? []) as CartLine[];
     const heldCustomer = held?.customer ?? null;
+    if (held?.saleId) setSaleId(held.saleId);
+    if (held?.attempt) {
+      setAttempt(held.attempt);
+      setChecking('look');
+    }
     setLines(heldLines);
     setCustomer(heldCustomer);
     setJobCtx(held?.stringJobId ? { id: held.stringJobId, deliver: held.deliverAfter } : null);
@@ -219,11 +233,11 @@ export function NewSalePage() {
     setDiscountOpenKeys(new Set(heldLines.filter((line) => line.discount).map((line) => line.key)));
     setRestored(true);
     const startedAt = held?.locationId ?? null;
-    if (startedAt && store && startedAt !== store.id) {
+    // A sale still being checked is left as it was rung until that's settled.
+    if (!held?.attempt && startedAt && store && startedAt !== store.id) {
       setUncheckedFrom(startedAt);
       void recheckForThisStore(heldLines, startedAt);
     }
-    return { lines: heldLines, customer: heldCustomer };
   }
 
   // A ticket started at another store now counts here: its stock and tax are
@@ -276,39 +290,46 @@ export function NewSalePage() {
     return true;
   }
 
-  // On open: resume a held ticket, then add a string job from the URL ("Mark as
-  // paid", "Take payment & deliver") to it. A scanned code the home screen
-  // couldn't place can arrive as a new gift card to sell — open that form with
-  // the code already filled in.
+  // On open: resume a held ticket. A scanned code the home screen couldn't
+  // place can arrive as a new gift card to sell — open that form with the code
+  // already filled in.
   useEffect(() => {
-    const urlJob = searchParams.get('stringJob');
-    const urlDeliver = searchParams.get('deliver') === '1';
     const urlGiftCardCode = searchParams.get(ScanFlowParams.giftCardCode);
     if (urlGiftCardCode) {
       setGcCode(urlGiftCardCode);
       setGcForm(true);
     }
-    const held = restoreHeldSale();
-    if (urlJob) {
-      void (async () => {
-        try {
-          const job = await fetchTicketJob(urlJob);
-          if (addJobLine(job, held.customer, held.lines) && urlDeliver) {
-            setJobCtx({ id: urlJob, deliver: true });
-          }
-        } catch (err) {
-          setScanMsg(errorMessage(err));
-        }
-        // Handled: a refresh shouldn't add it again.
-        const next = new URLSearchParams(searchParams);
-        next.delete('stringJob');
-        next.delete('deliver');
-        setSearchParams(next, { replace: true });
-      })();
-    }
+    restoreHeldSale();
     // Once, on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Then add a string job from the URL ("Mark as paid", "Take payment &
+  // deliver") to it. Like the products and units below, it waits while an
+  // earlier sale is still being checked: that sale's ticket can't change.
+  useEffect(() => {
+    if (!restored || attempt) return;
+    const urlJob = searchParams.get('stringJob');
+    if (!urlJob) return;
+    const urlDeliver = searchParams.get('deliver') === '1';
+    void (async () => {
+      try {
+        const job = await fetchTicketJob(urlJob);
+        if (addJobLine(job, customer, lines) && urlDeliver) {
+          setJobCtx({ id: urlJob, deliver: true });
+        }
+      } catch (err) {
+        setScanMsg(errorMessage(err));
+      }
+      // Handled: a refresh shouldn't add it again.
+      const next = new URLSearchParams(searchParams);
+      next.delete('stringJob');
+      next.delete('deliver');
+      setSearchParams(next, { replace: true });
+    })();
+    // The ticket as restored; only the params and a finished check matter here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored, attempt, searchParams, setSearchParams]);
 
   // Offer the ticket customer's unpaid string jobs.
   useEffect(() => {
@@ -330,25 +351,30 @@ export function NewSalePage() {
     };
   }, [customer]);
 
+  // The ticket as it's saved on this device, with the sale being sent if any.
+  function ticketToHold(userId: string, sending: SaleAttempt | null): HeldSale | null {
+    if (lines.length === 0) return null;
+    return {
+      userId,
+      lines,
+      customer,
+      stringJobId: jobCtx?.id ?? null,
+      deliverAfter: jobCtx?.deliver ?? false,
+      ticketDiscount,
+      locationId: uncheckedFrom ?? sending?.locationId ?? store?.id ?? null,
+      saleId,
+      attempt: sending,
+    };
+  }
+
   // Persist the ticket as it changes (after the initial restore so we don't
   // clobber a saved ticket with the empty initial state).
   useEffect(() => {
     if (!restored || !user) return;
-    setHeldSale(
-      user.id,
-      lines.length > 0
-        ? {
-            userId: user.id,
-            lines,
-            customer,
-            stringJobId: jobCtx?.id ?? null,
-            deliverAfter: jobCtx?.deliver ?? false,
-            ticketDiscount,
-            locationId: uncheckedFrom ?? store?.id ?? null,
-          }
-        : null,
-    );
-  }, [restored, lines, customer, jobCtx, user, ticketDiscount, store, uncheckedFrom]);
+    setHeldSale(user.id, ticketToHold(user.id, attempt));
+    // ticketToHold reads only what's listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored, lines, customer, jobCtx, user, ticketDiscount, store, uncheckedFrom, saleId, attempt]);
 
   // A changed ticket needs checking again before an admin approves it.
   useEffect(() => {
@@ -360,7 +386,7 @@ export function NewSalePage() {
   // already been restored from the held sale, so this adds to it rather than
   // replacing it. The param is dropped so a refresh doesn't add it again.
   useEffect(() => {
-    if (!restored) return;
+    if (!restored || attempt) return;
     const productIdToAdd = searchParams.get(ScanFlowParams.addProduct);
     if (!productIdToAdd) return;
     void (async () => {
@@ -378,11 +404,11 @@ export function NewSalePage() {
     })();
     // addProduct is a stable function declaration; only the params matter here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restored, searchParams, setSearchParams]);
+  }, [restored, attempt, searchParams, setSearchParams]);
 
   // Arrived with a specific unit to ring up (from a unit's "Sell" link).
   useEffect(() => {
-    if (!restored) return;
+    if (!restored || attempt) return;
     const unitIdToAdd = searchParams.get(ScanFlowParams.addUnit);
     if (!unitIdToAdd) return;
     void (async () => {
@@ -415,11 +441,13 @@ export function NewSalePage() {
     })();
     // addUnit is a stable function declaration; only the params matter here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restored, searchParams, setSearchParams]);
+  }, [restored, attempt, searchParams, setSearchParams]);
 
   // Only products can be rung up from a scan; a racket or gift-card code is
   // reported so the cashier knows the scan worked but isn't a sellable item.
   async function addByBarcode(raw: string) {
+    // A sale being sent or checked is settled as it was rung.
+    if (attempt) return;
     setScanMsg(null);
     setUnknownCode(null);
     try {
@@ -785,6 +813,8 @@ export function NewSalePage() {
 
   // Back to an empty register (the ticket was held, or another recalled over it).
   function clearTicket() {
+    setSaleId(crypto.randomUUID());
+    setSavedSaleId(null);
     setLines([]);
     setCustomer(null);
     setJobCtx(null);
@@ -875,9 +905,7 @@ export function NewSalePage() {
   }
 
   async function completeSale(tenders: Tender[]) {
-    setSaving(true);
-    setError(null);
-    const { data, error: err } = await withRegisterDrawer(supabase.rpc('record_sale', {
+    const sending = newSaleAttempt({
       ...saleQuoteArgs(pricedLines, customer?.id ?? null, quoteOptions()),
       p_payments: tenders.map((t) => ({
         method: t.method,
@@ -886,30 +914,68 @@ export function NewSalePage() {
         check_number: t.checkNumber ?? null,
       })),
       p_note: null,
-    }));
-    if (err) {
-      setSaving(false);
-      if (isTotalMismatchError(err)) {
-        await requote();
-        return;
-      }
-      if (isPriceMovedError(err)) {
-        // A catalog price moved while payment was being taken: back to the
-        // ticket, which picks up the new price and says so (0105).
-        closePayment();
-        await openPayment();
-        return;
-      }
-      if (isApprovalProblem({ line: null, message: errorMessage(err) })) {
-        // The approval expired or was used elsewhere: back to the ticket to ask again.
-        setApprovalId(null);
-        closePayment();
-        await openPayment(null);
-        return;
-      }
-      setError(errorMessage(err));
+      p_sale_id: saleId,
+    });
+    setSaving(true);
+    setError(null);
+    setSavedSaleId(null);
+    setAttempt(sending);
+    // Saved on the device before it's sent, so a reload or crash before the
+    // answer still finds out what happened.
+    if (user) setHeldSale(user.id, ticketToHold(user.id, sending));
+    const answer = await sendSale(sending);
+    if (answer.kind === 'saved') await finishSale(answer.saleId);
+    else if (answer.kind === 'unknown') setChecking('send');
+    else await saleRefused(answer.error);
+  }
+
+  // The server refused the sale, so nothing was saved: back to the ticket or
+  // the payment, whichever can put it right.
+  async function saleRefused(refusal: unknown) {
+    setSaving(false);
+    setChecking(null);
+    setAttempt(null);
+    if (isTotalMismatchError(refusal)) {
+      await requote();
       return;
     }
+    if (isPriceMovedError(refusal)) {
+      // A catalog price moved while payment was being taken: back to the
+      // ticket, which picks up the new price and says so (0105).
+      closePayment();
+      await openPayment();
+      return;
+    }
+    if (isApprovalProblem({ line: null, message: errorMessage(refusal) })) {
+      // The approval expired or was used elsewhere: back to the ticket to ask again.
+      setApprovalId(null);
+      closePayment();
+      await openPayment(null);
+      return;
+    }
+    if (isSaleAlreadySavedError(refusal)) {
+      closePayment();
+      setSavedSaleId(saleId);
+    }
+    setError(errorMessage(refusal));
+  }
+
+  // Looked up after coming back to the ticket: its sale wasn't saved.
+  function saleNotSaved(unsaved: SaleAttempt) {
+    setSaving(false);
+    setChecking(null);
+    setAttempt(null);
+    closePayment();
+    setError(
+      "The last try didn't save this sale. If the customer already paid, don't charge them again: press Payment Type and enter the same payment.",
+    );
+    if (unsaved.locationId && store && unsaved.locationId !== store.id) {
+      setUncheckedFrom(unsaved.locationId);
+      void recheckForThisStore(lines, unsaved.locationId);
+    }
+  }
+
+  async function finishSale(savedId: string) {
     // The sale is recorded: from here the ticket is done whatever happens, so
     // a failure below can't invite charging twice.
     if (user) clearHeldSale(user.id);
@@ -923,24 +989,41 @@ export function NewSalePage() {
       if (advErr) deliveryWarning = { jobId: jobCtx.id, message: errorMessage(advErr) };
     }
     setSaving(false);
-    navigate(`/sales/${data as string}`, { state: deliveryWarning ? { deliveryWarning } : undefined });
+    navigate(`/sales/${savedId}`, { state: deliveryWarning ? { deliveryWarning } : undefined });
   }
+
+  const saleCheck = attempt && checking && (
+    <SaleSavedCheck
+      attempt={attempt}
+      lookOnly={checking === 'look'}
+      onSaved={(savedId) => void finishSale(savedId)}
+      onRefused={(refusal) => void saleRefused(refusal)}
+      onNotSaved={() => saleNotSaved(attempt)}
+    />
+  );
 
   if (choosingPayment && quote) {
     return (
-      <PaymentScreen
-        key={paymentKey}
-        total={quote.total}
-        notice={quoteNotice}
-        methods={saleMethodsFor(settings?.accept_checks ?? false)}
-        customerId={customer?.id ?? null}
-        busy={saving}
-        error={error}
-        onBack={closePayment}
-        onComplete={(tenders) => void completeSale(tenders)}
-      />
+      <>
+        {saleCheck}
+        {/* Hidden, not removed: the payments are still there if the sale is refused. */}
+        <div hidden={Boolean(saleCheck)}>
+          <PaymentScreen
+            key={paymentKey}
+            total={quote.total}
+            notice={quoteNotice}
+            methods={saleMethodsFor(settings?.accept_checks ?? false)}
+            customerId={customer?.id ?? null}
+            busy={saving}
+            error={error}
+            onBack={closePayment}
+            onComplete={(tenders) => void completeSale(tenders)}
+          />
+        </div>
+      </>
     );
   }
+  if (saleCheck) return saleCheck;
 
   return (
     <div className="max-w-2xl space-y-5">
@@ -1231,6 +1314,11 @@ export function NewSalePage() {
       )}
 
       {error && <p className="whitespace-pre-line text-sm text-red-600">{error}</p>}
+      {savedSaleId && (
+        <Link to={`/sales/${savedSaleId}`} className="inline-block text-sm font-semibold text-blue-600 hover:underline">
+          Open the saved sale
+        </Link>
+      )}
       {discounted.error && !error && <p className="text-sm text-red-600">{discounted.error}.</p>}
       {approvalPercent != null && (
         <button

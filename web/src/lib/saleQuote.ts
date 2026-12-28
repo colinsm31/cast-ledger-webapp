@@ -3,9 +3,13 @@
 // can't be sold as it stands. The register asks for it when Payment Type is
 // pressed, so the payment screen never asks for an amount the server refuses.
 import { supabase } from './supabase';
+import { withTimeLimit } from './timeLimit';
 import { fromCents, toCents, type SaleTotals } from './saleMath';
 import { priceReasonOf } from './priceOverride';
 import { discountValue } from './discounts';
+
+/** How long to wait for a quote before saying the server can't be reached. */
+const QUOTE_LIMIT_MS = 15_000;
 
 /** A ticket line as the register holds it. */
 export interface SaleLineInput {
@@ -138,7 +142,10 @@ export async function fetchSaleQuote(
   customerId: string | null,
   options: SaleQuoteOptions = {},
 ): Promise<SaleQuote> {
-  const { data, error } = await supabase.rpc('quote_sale', saleQuoteArgs(lines, customerId, options));
+  const { data, error } = await withTimeLimit(
+    supabase.rpc('quote_sale', saleQuoteArgs(lines, customerId, options)),
+    QUOTE_LIMIT_MS,
+  );
   if (error) throw error;
   return parseSaleQuote(data as QuoteRow);
 }

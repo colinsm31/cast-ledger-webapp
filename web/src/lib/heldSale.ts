@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Customer } from '../types/domain';
+import type { SaleAttempt } from './saleAttempt';
 
 // A sale ticket in progress, persisted so the register can be left and resumed.
 export interface HeldCartLine {
@@ -29,6 +30,10 @@ export interface HeldSale {
   ticketDiscount?: string;
   /** The store the ticket was started at (0165); missing on older tickets. */
   locationId?: string | null;
+  /** The id the ticket's sale will have, so it can't be saved twice (0167); missing on older tickets. */
+  saleId?: string;
+  /** Complete sale was pressed and the server hasn't answered yet. */
+  attempt?: SaleAttempt | null;
 }
 
 // One saved ticket per staff member, so one person's ticket is never shown

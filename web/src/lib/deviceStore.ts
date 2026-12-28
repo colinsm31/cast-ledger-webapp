@@ -65,7 +65,8 @@ export function withDeviceLocation(fetchImpl: typeof fetch): typeof fetch {
     const url = input instanceof Request ? input.url : String(input);
     if (!locationId || !url.includes('/rest/v1/')) return fetchImpl(input, init);
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    headers.set(LOCATION_HEADER, locationId);
+    // A sale sent again names the store it was rung at (lib/saleAttempt).
+    if (!headers.has(LOCATION_HEADER)) headers.set(LOCATION_HEADER, locationId);
     return fetchImpl(input, { ...init, headers });
   };
 }

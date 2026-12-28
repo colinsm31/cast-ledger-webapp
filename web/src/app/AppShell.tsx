@@ -35,7 +35,9 @@ export function AppShell() {
     if (heldSale) {
       const ok = await confirm({
         title: 'Discard the ticket in progress?',
-        message: `You have a ticket in progress (${heldSaleSummary(heldSale, heldSale.customer ? customerName(heldSale.customer) : null)}). Signing out discards it.`,
+        message:
+          `You have a ticket in progress (${heldSaleSummary(heldSale, heldSale.customer ? customerName(heldSale.customer) : null)}). Signing out discards it.` +
+          (heldSale.attempt ? " It isn't known yet whether its sale was saved: check Sales before ringing it again." : ''),
         confirmLabel: 'Discard and sign out',
         cancelLabel: 'Keep ticket',
         tone: 'danger',
