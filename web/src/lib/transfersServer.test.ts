@@ -50,6 +50,17 @@ describe('reading transfers', () => {
     await expect(transfers.fetchTransfer('t1')).rejects.toThrow("Couldn't load the transfer: boom");
   });
 
+  it('loads every transfer a store is waiting for, oldest first', async () => {
+    result = { data: [{ id: 't1' }], error: null };
+    expect(await transfers.fetchTransfersWaitingAt('east')).toEqual([{ id: 't1' }]);
+    expect(query.eq).toHaveBeenCalledWith('status', 'sent');
+    expect(query.eq).toHaveBeenCalledWith('to_location_id', 'east');
+    expect(query.order).toHaveBeenCalledWith('sent_at');
+    expect(query.limit).not.toHaveBeenCalled();
+    result = { data: null, error: { message: 'boom' } };
+    await expect(transfers.fetchTransfersWaitingAt('east')).rejects.toThrow("Couldn't load the transfers: boom");
+  });
+
   it('counts what is on the way to a store', async () => {
     result = { data: null, error: null, count: 3 };
     expect(await transfers.countWaitingAt('east')).toBe(3);

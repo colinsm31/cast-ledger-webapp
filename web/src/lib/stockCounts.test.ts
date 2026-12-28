@@ -192,3 +192,10 @@ describe('review helpers', () => {
     expect(isClosedCountError(new Error('x'))).toBe(false);
   });
 });
+
+it('says what a posted count did to a frame', async () => {
+  const { frameChangeText } = await import('./stockCounts');
+  expect(frameChangeText({ from_status: 'in_stock', to_status: 'retired' })).toBe('retired');
+  expect(frameChangeText({ from_status: 'retired', to_status: 'in_stock' })).toBe('back in stock');
+  expect(frameChangeText({ from_status: 'in_stock', to_status: 'in_stock' })).toBe('moved here');
+});

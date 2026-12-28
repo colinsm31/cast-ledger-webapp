@@ -10,6 +10,11 @@ vi.mock('../../lib/transfers', async (importOriginal) => ({
   receiveTransfer: (...args: unknown[]) => receiveTransfer(...(args as [])),
   finishTransfer: (...args: unknown[]) => finishTransfer(...(args as [])),
 }));
+const codes: Record<string, unknown> = {
+  '0123': { kind: 'product', code: '0123', product: { id: 'p1' } },
+  'RQ-1': { kind: 'unit', code: 'RQ-1', unitId: 'u1' },
+};
+vi.mock('../scan/resolveBarcode', () => ({ resolveBarcode: async (code: string) => codes[code] ?? { kind: 'none', code } }));
 const { SettleTransferForm } = await import('./SettleTransferForm');
 
 const transfer: StockTransfer = {
@@ -57,24 +62,46 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it('starts a check-in from everything still on the way', async () => {
+const arrived = () => screen.getByLabelText('Arrived: Luxilon ALU Power') as HTMLInputElement;
+const scan = (code: string) => {
+  const box = screen.getByLabelText('Scan what arrived');
+  fireEvent.change(box, { target: { value: code } });
+  fireEvent.submit(box.closest('form')!);
+};
+
+it('starts a check-in from nothing, and takes everything in one click', async () => {
   show('receive');
-  expect((screen.getByLabelText('Arrived: Luxilon ALU Power') as HTMLInputElement).value).toBe('3');
+  expect(arrived().value).toBe('');
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(screen.getByText('Check in'));
+  expect(await screen.findByText('Enter what arrived.')).toBeTruthy();
+  fireEvent.click(screen.getByText('Everything arrived'));
   fireEvent.click(screen.getByText('Check in'));
   await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
   expect(receiveTransfer).toHaveBeenCalledWith('t1', [{ product_id: 'p1', qty: 3 }], ['u1']);
 });
 
+it('counts what is scanned, losing none scanned quickly', async () => {
+  show('receive');
+  scan('0123');
+  scan('0123');
+  scan('RQ-1');
+  fireEvent.click(screen.getByText('Check in'));
+  await waitFor(() => expect(receiveTransfer).toHaveBeenCalledWith('t1', [{ product_id: 'p1', qty: 2 }], ['u1']));
+});
+
+it('refuses a scan that is not on the transfer', async () => {
+  show('receive');
+  scan('NOPE');
+  expect(await screen.findByText("NOPE isn't on TR-1001.")).toBeTruthy();
+});
+
 it('checks in part of it, and refuses more than is on the way', async () => {
   show('receive');
-  fireEvent.change(screen.getByLabelText('Arrived: Luxilon ALU Power'), { target: { value: '4' } });
+  fireEvent.change(arrived(), { target: { value: '4' } });
   fireEvent.click(screen.getByText('Check in'));
   expect(await screen.findByText('Only 3 of Luxilon ALU Power are still on the way.')).toBeTruthy();
-  fireEvent.change(screen.getByLabelText('Arrived: Luxilon ALU Power'), { target: { value: '' } });
-  fireEvent.click(screen.getByRole('checkbox'));
-  fireEvent.click(screen.getByText('Check in'));
-  expect(await screen.findByText('Enter what arrived.')).toBeTruthy();
-  fireEvent.change(screen.getByLabelText('Arrived: Luxilon ALU Power'), { target: { value: '1.5' } });
+  fireEvent.change(arrived(), { target: { value: '1.5' } });
   fireEvent.click(screen.getByText('Check in'));
   await waitFor(() => expect(receiveTransfer).toHaveBeenCalledWith('t1', [{ product_id: 'p1', qty: 1.5 }], []));
 });
@@ -93,6 +120,7 @@ it('settles only after a second click, writing off the rest', async () => {
 it('says why the server refused', async () => {
   receiveTransfer.mockRejectedValueOnce(new Error('TR-1001 is going to Eastside: receive it there'));
   show('receive');
+  fireEvent.click(screen.getByText('Everything arrived'));
   fireEvent.click(screen.getByText('Check in'));
   expect(await screen.findByText('TR-1001 is going to Eastside: receive it there')).toBeTruthy();
   expect(onDone).not.toHaveBeenCalled();

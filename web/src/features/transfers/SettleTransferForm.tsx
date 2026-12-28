@@ -1,7 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { errorMessage } from '../../lib/errors';
 import { productLabel } from '../../lib/purchaseOrders';
+import { QueuedScanBox } from '../scan/QueuedScanBox';
+import { resolveBarcode, type BarcodeMatch } from '../scan/resolveBarcode';
+import { useScanQueue } from '../scan/useScanQueue';
 import {
+  checkInScan,
   finishTransfer,
   frameLabel,
   lineLeftToCome,
@@ -13,13 +17,19 @@ import {
 
 type Mode = 'receive' | 'finish';
 
+/** What's been entered so far: quantities by line, and frames by id. */
+interface Entered {
+  typed: Record<string, string>;
+  ticked: Set<string>;
+}
+
 const COPY: Record<Mode, { title: string; column: string; button: string }> = {
   receive: { title: 'Check in what arrived', column: 'Arrived', button: 'Check in' },
   finish: { title: 'Settle what won’t arrive (admins)', column: 'Came back', button: 'Settle the transfer' },
 };
 
-// Receiving (the store it's going to): what arrived, starting from everything
-// still on the way. Settling (admins): what came back to the sending store;
+// Receiving (the store it's going to): what arrived, scanned or typed, starting
+// from nothing so a short box shows; one button fills in everything. Settling (admins): what came back to the sending store;
 // the rest still on the way is written off there as lost, after a second click.
 export function SettleTransferForm({
   mode,
@@ -35,31 +45,65 @@ export function SettleTransferForm({
 }) {
   const openLines = transfer.stock_transfer_lines.filter((line) => lineLeftToCome(line) > 0);
   const openFrames = transfer.stock_transfer_units.filter((frame) => frame.outcome === null);
-  const startAll = mode === 'receive';
-  const [typed, setTyped] = useState<Record<string, string>>(() =>
-    Object.fromEntries(openLines.map((line) => [line.id, startAll ? String(lineLeftToCome(line)) : ''])),
-  );
-  const [ticked, setTicked] = useState<Set<string>>(
-    () => new Set(startAll ? openFrames.map((frame) => frame.product_unit_id) : []),
-  );
+  const [entered, setEntered] = useState<Entered>({ typed: {}, ticked: new Set() });
+  // As of the latest change, for scans that land before the screen redraws.
+  const enteredRef = useRef(entered);
+  const { typed, ticked } = entered;
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const copy = COPY[mode];
 
-  if (openLines.length === 0 && openFrames.length === 0) return null;
-
-  function toggle(unitId: string) {
-    setTicked((current) => {
-      const next = new Set(current);
-      if (next.has(unitId)) next.delete(unitId);
-      else next.add(unitId);
-      return next;
-    });
+  function change(next: Partial<Entered>) {
+    enteredRef.current = { ...enteredRef.current, ...next };
+    setEntered(enteredRef.current);
     setConfirming(false);
   }
 
+  function setQty(lineId: string, text: string) {
+    change({ typed: { ...enteredRef.current.typed, [lineId]: text } });
+  }
+
+  function toggle(unitId: string) {
+    const next = new Set(enteredRef.current.ticked);
+    if (next.has(unitId)) next.delete(unitId);
+    else next.add(unitId);
+    change({ ticked: next });
+  }
+
+  function enterEverything() {
+    setError(null);
+    change({
+      typed: Object.fromEntries(openLines.map((line) => [line.id, String(lineLeftToCome(line))])),
+      ticked: new Set(openFrames.map((frame) => frame.product_unit_id)),
+    });
+  }
+
+  const queue = useScanQueue<BarcodeMatch>({
+    lookup: resolveBarcode,
+    onResult: (code, match) => {
+      const scan = checkInScan(
+        transfer,
+        {
+          code,
+          productId: match.kind === 'product' ? match.product.id : undefined,
+          unitId: match.kind === 'unit' ? match.unitId : undefined,
+        },
+        enteredRef.current.typed,
+        enteredRef.current.ticked,
+      );
+      setError(scan.kind === 'refused' ? scan.message : null);
+      if (scan.kind === 'line') setQty(scan.line.id, String(scan.qty));
+      else if (scan.kind === 'frame') toggle(scan.unitId);
+    },
+    onRefuse: setError,
+  });
+
+  if (openLines.length === 0 && openFrames.length === 0) return null;
+
   async function submit() {
+    if (mode === 'receive') await queue.whenIdle();
+    const { typed, ticked } = enteredRef.current;
     const problem = openLines.map((line) => settleQtyProblem(typed[line.id] ?? '', line)).find(Boolean);
     if (problem) {
       setError(problem);
@@ -97,6 +141,23 @@ export function SettleTransferForm({
           Enter what came back to {otherStoreName}. Everything else still on the way is written off there as lost.
         </p>
       )}
+      {mode === 'receive' && (
+        <>
+          <p className="text-sm text-slate-700">
+            Scan each item, or type how many arrived. Anything you don&rsquo;t enter stays on the way.
+          </p>
+          <QueuedScanBox
+            onCode={queue.enqueue}
+            label="Scan what arrived"
+            placeholder="Scan a product's UPC or a frame's barcode"
+            buttonLabel="Add"
+            checking={queue.checking}
+          />
+          <button onClick={enterEverything} className="text-sm font-medium text-blue-700 hover:underline">
+            Everything arrived
+          </button>
+        </>
+      )}
       {openLines.length > 0 && (
         <table className="w-full text-sm">
           <thead>
@@ -114,10 +175,7 @@ export function SettleTransferForm({
                 <td className="py-1 text-right">
                   <input
                     value={typed[line.id] ?? ''}
-                    onChange={(e) => {
-                      setTyped((current) => ({ ...current, [line.id]: e.target.value }));
-                      setConfirming(false);
-                    }}
+                    onChange={(e) => setQty(line.id, e.target.value)}
                     inputMode="decimal"
                     aria-label={`${copy.column}: ${productLabel(line.products)}`}
                     className="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1 text-right"

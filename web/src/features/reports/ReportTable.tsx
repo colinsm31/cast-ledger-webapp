@@ -3,6 +3,7 @@ import { CsvButton } from '../../components/CsvButton';
 import { LoadError } from '../../components/LoadError';
 import { Spinner } from '../../components/Spinner';
 import { csvFileName, downloadCsv } from '../../lib/csv';
+import { useReportFileName } from './reportStore';
 import { formatReportValue, reportCsv, reportTotals, type ReportColumn } from './reportColumns';
 import type { ReportState } from './useReport';
 
@@ -25,6 +26,7 @@ export function ReportTable<Row>({
   emptyMessage?: string;
   note?: ReactNode;
 }) {
+  const fileName = useReportFileName();
   const rows = shownRows ?? report.rows;
   if (report.error) return <LoadError message={report.error} onRetry={report.retry} />;
   if (rows === null) return <Spinner label="Loading…" />;
@@ -35,7 +37,7 @@ export function ReportTable<Row>({
       <div className="flex justify-end">
         <CsvButton
           disabled={rows.length === 0}
-          onClick={() => downloadCsv(csvFileName(csvName, range ?? undefined), reportCsv(columns, rows))}
+          onClick={() => downloadCsv(csvFileName(fileName(csvName), range ?? undefined), reportCsv(columns, rows))}
         />
       </div>
       {rows.length === 0 ? (

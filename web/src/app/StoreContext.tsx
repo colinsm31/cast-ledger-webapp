@@ -14,6 +14,8 @@ interface StoreState {
   store: Location | null;
   /** The stores in use. */
   stores: Location[];
+  /** Every store, closed ones too, for looking back at what was recorded. */
+  allStores: Location[];
   /** More than one store is in use, so screens name them. */
   hasSeveral: boolean;
   /** A record's store, named only when it isn't this device's (and there are several). */
@@ -27,6 +29,7 @@ interface StoreState {
 const StoreContext = createContext<StoreState>({
   store: null,
   stores: [],
+  allStores: [],
   hasSeveral: false,
   otherStoreName: () => null,
   switchStore: () => {},
@@ -60,13 +63,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [load]);
 
   const switchStore = useCallback((locationId: string) => {
-    if (locationId !== deviceLocationId()) forgetDrawer();
+    const moved = locationId !== deviceLocationId();
     rememberLocation(locationId);
+    // Drawers are remembered by store: the new store's is chosen again, and a
+    // tab staying at the old store keeps its own.
+    if (moved) forgetDrawer();
     setStoreId(locationId);
   }, []);
 
   // Another tab switched this device. The tab that switched has already
-  // cleared the drawer. A screen with unsaved edits asks first: staying keeps
+  // cleared the new store's drawer. A screen with unsaved edits asks first: staying keeps
   // this tab (and its requests) at its store for now.
   const unsaved = useHasUnsavedChanges();
   const { confirm } = useDialog();
@@ -105,6 +111,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return {
       store: stores.find((location) => location.id === storeId) ?? null,
       stores,
+      allStores: locations ?? [],
       hasSeveral,
       otherStoreName: (locationId) =>
         hasSeveral && locationId && locationId !== storeId

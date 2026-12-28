@@ -95,7 +95,8 @@ export function parseStoreForm(form: StoreForm): { row: StoreRow } | { error: st
   if (taxRate != null && (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100)) {
     return { error: 'Sales tax: a percent from 0 to 100, or blank for the shop\u2019s rate.' };
   }
-  if (taxRate != null && Math.round(taxRate * 1000) !== taxRate * 1000) {
+  // Compared with a tolerance: 8.05 * 1000 isn't exactly 8050 in floating point.
+  if (taxRate != null && Math.abs(taxRate * 1000 - Math.round(taxRate * 1000)) > 1e-6) {
     return { error: 'Sales tax: at most 3 decimal places.' };
   }
   return {

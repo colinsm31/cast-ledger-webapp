@@ -8,10 +8,10 @@ import { formatDateTime } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
 import {
   fetchTransfers,
+  fetchTransfersWaitingAt,
   transferItemCount,
   transferLabel,
   transferProgress,
-  waitingHere,
   type StockTransfer,
 } from '../../lib/transfers';
 import { TransferProgressBadge } from './TransferProgressBadge';
@@ -25,16 +25,21 @@ export function TransfersPage() {
   const { store, hasSeveral } = useStore();
   const storeName = useStoreName();
   const [transfers, setTransfers] = useState<StockTransfer[] | null>(null);
+  const [waiting, setWaiting] = useState<StockTransfer[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  const storeId = store?.id;
   const load = useCallback(async () => {
+    if (!storeId) return;
     setLoadError(null);
     try {
-      setTransfers(await fetchTransfers());
+      const [latest, waitingHere] = await Promise.all([fetchTransfers(), fetchTransfersWaitingAt(storeId)]);
+      setWaiting(waitingHere);
+      setTransfers(latest);
     } catch (err) {
       setLoadError(errorMessage(err));
     }
-  }, []);
+  }, [storeId]);
 
   useEffect(() => {
     void load();
@@ -43,8 +48,6 @@ export function TransfersPage() {
   if (!hasSeveral) return <Navigate to="/" replace />;
   if (loadError) return <LoadError message={loadError} onRetry={() => void load()} />;
   if (!transfers || !store) return <Spinner label="Loading transfers…" />;
-
-  const waiting = waitingHere(transfers, store.id);
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">

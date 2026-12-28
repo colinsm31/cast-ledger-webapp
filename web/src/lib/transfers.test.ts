@@ -8,7 +8,9 @@ import {
   transferItemCount,
   transferLabel,
   transferProgress,
-  waitingHere,
+  addTransferFrame,
+  checkInScan,
+  transferStockWarning,
   type StockTransfer,
   type TransferFrame,
   type TransferLine,
@@ -86,14 +88,6 @@ describe('reading a transfer', () => {
       'settled',
     );
   });
-
-  it('lists what this store is waiting for, oldest first', () => {
-    const later = transfer({ id: 't2', sent_at: '2026-12-22T12:00:00Z' });
-    const earlier = transfer({ id: 't3', sent_at: '2026-12-21T12:00:00Z' });
-    const elsewhere = transfer({ id: 't4', to_location_id: 'main' });
-    const done = transfer({ id: 't5', status: 'received' });
-    expect(waitingHere([later, elsewhere, earlier, done], 'east').map((t) => t.id)).toEqual(['t3', 't2']);
-  });
 });
 
 describe('preparing a transfer', () => {
@@ -133,5 +127,52 @@ describe('checking in', () => {
   it('sends only the lines with a quantity', () => {
     const lines = [line(), line({ id: 'l2', product_id: 'p2' })];
     expect(settleLinesPayload(lines, { l1: '2', l2: ' ' })).toEqual([{ product_id: 'p1', qty: 2 }]);
+  });
+});
+
+describe('sending more than the store has', () => {
+  const stock = { on_hand: 5, available: 3 };
+
+  it('warns below zero, or says it will be refused when overselling is blocked', () => {
+    expect(transferStockWarning('6', stock, false)).toBe('Only 5 on hand here: sending 6 leaves -1.');
+    expect(transferStockWarning('6', stock, true)).toBe("Only 5 on hand here, so 6 can't be sent.");
+  });
+
+  it('warns when it takes strings set aside for jobs', () => {
+    expect(transferStockWarning('4', stock, false)).toBe('Takes 1 set aside for string jobs here.');
+    expect(transferStockWarning('5', { on_hand: 5, available: -1 }, true)).toBe('Takes 5 set aside for string jobs here.');
+  });
+
+  it('says nothing when there is enough, or nothing to go on', () => {
+    expect(transferStockWarning('3', stock, true)).toBeNull();
+    expect(transferStockWarning('', stock, true)).toBeNull();
+    expect(transferStockWarning('9', undefined, true)).toBeNull();
+  });
+
+  it('adds a frame once', () => {
+    const frame = { unitId: 'u1', label: 'RQ-1' };
+    expect(addTransferFrame(addTransferFrame([], frame), frame)).toEqual([frame]);
+  });
+});
+
+describe('scanning while checking in', () => {
+  const onTheWay = transfer({ stock_transfer_lines: [line({ qty_sent: 2, qty_received: 0 })], stock_transfer_units: [frame(null)] });
+  const lineId = onTheWay.stock_transfer_lines[0].id;
+  const productId = onTheWay.stock_transfer_lines[0].product_id;
+  const unitId = onTheWay.stock_transfer_units[0].product_unit_id;
+
+  it('adds one of a product, up to what is on the way', () => {
+    expect(checkInScan(onTheWay, { code: '1', productId }, { [lineId]: '1' }, new Set())).toMatchObject({ kind: 'line', qty: 2 });
+    expect(checkInScan(onTheWay, { code: '1', productId }, { [lineId]: '2' }, new Set())).toMatchObject({ kind: 'refused' });
+  });
+
+  it('ticks a frame once, and refuses what is not on it', () => {
+    expect(checkInScan(onTheWay, { code: 'RQ', unitId }, {}, new Set())).toEqual({ kind: 'frame', unitId });
+    expect(checkInScan(onTheWay, { code: 'RQ', unitId }, {}, new Set([unitId]))).toEqual({
+      kind: 'refused',
+      message: 'RQ is already checked in.',
+    });
+    expect(checkInScan(onTheWay, { code: 'XX', unitId: 'other' }, {}, new Set())).toMatchObject({ kind: 'refused' });
+    expect(checkInScan(onTheWay, { code: 'XX' }, {}, new Set())).toMatchObject({ kind: 'refused' });
   });
 });

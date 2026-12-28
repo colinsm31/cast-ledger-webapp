@@ -13,6 +13,7 @@ import { errorMessage } from './errors';
 import { parseNumberField } from './numberInput';
 import { productLabel } from './purchaseOrders';
 import type { StaffRef } from './staff';
+import type { ProductAvailable } from '../types/domain';
 
 // MARK: - Types
 
@@ -124,13 +125,6 @@ export function transferItemCount(transfer: Pick<StockTransfer, 'stock_transfer_
   );
 }
 
-/** Transfers this store still has to check in, oldest first. */
-export function waitingHere(transfers: StockTransfer[], locationId: string): StockTransfer[] {
-  return transfers
-    .filter((transfer) => transfer.status === 'sent' && transfer.to_location_id === locationId)
-    .sort((a, b) => (a.sent_at ?? '').localeCompare(b.sent_at ?? ''));
-}
-
 // MARK: - Preparing a transfer
 
 export interface TransferLineDraft {
@@ -190,7 +184,64 @@ export function addTransferLine(lines: TransferLineDraft[], productId: string, l
   );
 }
 
+/** Adds a frame, unless it's already on the list. */
+export function addTransferFrame(frames: TransferFrameDraft[], frame: TransferFrameDraft): TransferFrameDraft[] {
+  return frames.some((added) => added.unitId === frame.unitId) ? frames : [...frames, frame];
+}
+
+/**
+ * What sending this many would do to the sending store's stock, or null when
+ * it has enough. Sending more than is on hand follows the shop's "block
+ * overselling" setting (the server refuses it when that's on).
+ */
+export function transferStockWarning(
+  qtyText: string,
+  stock: Pick<ProductAvailable, 'on_hand' | 'available'> | undefined,
+  blockOversell: boolean,
+): string | null {
+  const qty = Number(qtyText.trim());
+  if (!stock || !Number.isFinite(qty) || qty <= 0) return null;
+  const onHand = Number(stock.on_hand);
+  const available = Number(stock.available);
+  if (qty > onHand) {
+    return blockOversell
+      ? `Only ${onHand} on hand here, so ${qty} can't be sent.`
+      : `Only ${onHand} on hand here: sending ${qty} leaves ${onHand - qty}.`;
+  }
+  if (qty > available) return `Takes ${qty - Math.max(available, 0)} set aside for string jobs here.`;
+  return null;
+}
+
 // MARK: - Checking in
+
+/** A code scanned while checking in: what it adds, or why it adds nothing. */
+export type CheckInScan =
+  | { kind: 'line'; line: TransferLine; qty: number }
+  | { kind: 'frame'; unitId: string }
+  | { kind: 'refused'; message: string };
+
+/** What a scanned product or frame does to a check-in, given what's been entered so far. */
+export function checkInScan(
+  transfer: StockTransfer,
+  scanned: { code: string; productId?: string; unitId?: string },
+  typed: Record<string, string>,
+  ticked: ReadonlySet<string>,
+): CheckInScan {
+  const refused = (message: string): CheckInScan => ({ kind: 'refused', message });
+  if (scanned.unitId) {
+    const frame = transfer.stock_transfer_units.find((unit) => unit.product_unit_id === scanned.unitId);
+    if (!frame) return refused(`${scanned.code} isn't on ${transferLabel(transfer)}.`);
+    if (frame.outcome || ticked.has(scanned.unitId)) return refused(`${scanned.code} is already checked in.`);
+    return { kind: 'frame', unitId: scanned.unitId };
+  }
+  const line = transfer.stock_transfer_lines.find((candidate) => candidate.product_id === scanned.productId);
+  if (!line) return refused(`${scanned.code} isn't on ${transferLabel(transfer)}.`);
+  const qty = (Number((typed[line.id] ?? '').trim()) || 0) + 1;
+  if (qty > lineLeftToCome(line)) {
+    return refused(`Only ${lineLeftToCome(line)} of ${productLabel(line.products)} are still on the way.`);
+  }
+  return { kind: 'line', line, qty };
+}
 
 /** What a typed "arrived" or "came back" quantity is wrong with, or null. */
 export function settleQtyProblem(text: string, line: TransferLine): string | null {
@@ -234,6 +285,18 @@ export async function fetchTransfer(id: string): Promise<StockTransfer> {
   const { data, error } = await supabase.from('stock_transfers').select(TRANSFER_SELECT).eq('id', id).single();
   if (error) throw new Error(`Couldn't load the transfer: ${errorMessage(error)}`);
   return data as unknown as StockTransfer;
+}
+
+/** Every transfer a store still has to check in, oldest first, however long ago it was made. */
+export async function fetchTransfersWaitingAt(locationId: string): Promise<StockTransfer[]> {
+  const { data, error } = await supabase
+    .from('stock_transfers')
+    .select(TRANSFER_SELECT)
+    .eq('status', 'sent')
+    .eq('to_location_id', locationId)
+    .order('sent_at');
+  if (error) throw new Error(`Couldn't load the transfers: ${errorMessage(error)}`);
+  return (data ?? []) as unknown as StockTransfer[];
 }
 
 /** How many transfers are on their way to a store. */

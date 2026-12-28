@@ -139,6 +139,7 @@ describe('several stores', () => {
   it('asks first when this tab has unsaved changes, and can stay where it is', async () => {
     loaded = [east, main];
     rememberLocation('main');
+    rememberDrawer('main-drawer');
     confirm.mockResolvedValueOnce(false);
     render(
       <BackProvider>
@@ -156,6 +157,8 @@ describe('several stores', () => {
     expect(confirm.mock.calls[0][0].message).toBe("This screen has changes that haven't been saved. Switching this tab too loses them.");
     expect(screen.getByText('At Main store, 1 clicks')).toBeTruthy();
     expect(deviceLocationId()).toBe('main');
+    // The switching tab cleared Eastside's drawer, not this store's.
+    expect(rememberedDrawerId()).toBe('main-drawer');
   });
 });
 

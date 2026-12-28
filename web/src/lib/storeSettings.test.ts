@@ -59,6 +59,10 @@ describe('store details as typed', () => {
     expect(locations.parseStoreForm({ ...form, taxRate: '7.1234' })).toEqual({ error: 'Sales tax: at most 3 decimal places.' });
   });
 
+  it.each(['8.05', '8.13', '8.19', '1.005', '7.500', '0', '100'])('takes a rate of %s%%', (taxRate) => {
+    expect(locations.parseStoreForm({ ...form, taxRate })).toMatchObject({ row: { tax_rate: Number(taxRate) } });
+  });
+
   it('starts from a store, or empty for a new one', () => {
     expect(locations.storeToForm(null)).toEqual({ name: '', address: '', taxRate: '', usesShopReorderPoints: true });
     expect(

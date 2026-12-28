@@ -327,7 +327,13 @@ export async function fetchCountReview(countId: string): Promise<CountReviewRow[
   );
 }
 
-/** The frames a posted count retired or put back in stock. */
+/** What a posted count did to a frame. One already in stock at another store was moved here (0162). */
+export function frameChangeText(change: Pick<CountFrameChange, 'from_status' | 'to_status'>): string {
+  if (change.to_status === 'retired') return 'retired';
+  return change.from_status === change.to_status ? 'moved here' : 'back in stock';
+}
+
+/** The frames a posted count retired, put back in stock or moved here. */
 export async function fetchCountFrameChanges(countId: string): Promise<CountFrameChange[]> {
   return fetchAllPages<CountFrameChange>((from, to) =>
     supabase

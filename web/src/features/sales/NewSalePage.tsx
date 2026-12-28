@@ -110,6 +110,8 @@ export function NewSalePage() {
   const { store, hasSeveral, otherStoreName } = useStore();
   // Said once when a ticket started at another store is resumed here.
   const [storeNotice, setStoreNotice] = useState<string | null>(null);
+  // The store a resumed ticket came from, until its racquets are checked against this one.
+  const [uncheckedFrom, setUncheckedFrom] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [lines, setLines] = useState<CartLine[]>([]);
@@ -217,31 +219,36 @@ export function NewSalePage() {
     setDiscountOpenKeys(new Set(heldLines.filter((line) => line.discount).map((line) => line.key)));
     setRestored(true);
     const startedAt = held?.locationId ?? null;
-    if (startedAt && store && startedAt !== store.id) void recheckForThisStore(heldLines, startedAt);
+    if (startedAt && store && startedAt !== store.id) {
+      setUncheckedFrom(startedAt);
+      void recheckForThisStore(heldLines, startedAt);
+    }
     return { lines: heldLines, customer: heldCustomer };
   }
 
   // A ticket started at another store now counts here: its stock and tax are
-  // this store's, and a racquet recorded elsewhere comes off it.
-  async function recheckForThisStore(heldLines: CartLine[], startedAt: string) {
+  // this store's, and a racquet recorded elsewhere comes off it. If that can't
+  // be checked, the ticket keeps the store it came from, so it's checked again.
+  async function recheckForThisStore(ticketLines: CartLine[], startedAt: string) {
     const startedName = otherStoreName(startedAt) ?? 'another store';
-    let removed: string[] = [];
+    const intro = `This ticket was started at ${startedName}; it now counts at ${store?.name ?? 'this store'}, with its stock and tax.`;
+    const unitIds = ticketLines.map((line) => line.productUnitId).filter((id): id is string => Boolean(id));
     try {
-      const unitLocations = await fetchUnitLocations(
-        heldLines.map((line) => line.productUnitId).filter((id): id is string => Boolean(id)),
-      );
-      const elsewhere = heldLines.filter(
-        (line) => line.productUnitId && unitLocations[line.productUnitId] && unitLocations[line.productUnitId] !== store?.id,
-      );
-      removed = elsewhere.map((line) => line.label);
+      const unitLocations = await fetchUnitLocations(unitIds);
+      const elsewhere = ticketLines.filter((line) => {
+        const recordedAt = line.productUnitId ? unitLocations[line.productUnitId] : null;
+        return recordedAt && recordedAt !== store?.id;
+      });
       if (elsewhere.length > 0) setLines((prev) => prev.filter((line) => !elsewhere.some((gone) => gone.key === line.key)));
+      setUncheckedFrom(null);
+      setStoreNotice(
+        intro +
+          (elsewhere.length > 0 ? ` Taken off (recorded at another store): ${elsewhere.map((line) => line.label).join(', ')}.` : ''),
+      );
     } catch (err) {
-      setScanMsg(errorMessage(err));
+      setUncheckedFrom(startedAt);
+      setStoreNotice(`${intro} Couldn't check that its racquets are here: ${errorMessage(err)}`);
     }
-    setStoreNotice(
-      `This ticket was started at ${startedName}; it now counts at ${store?.name ?? 'this store'}, with its stock and tax.` +
-        (removed.length > 0 ? ` Taken off (recorded at another store): ${removed.join(', ')}.` : ''),
-    );
   }
 
   // Put a racquet's string job on the ticket (see decideJobLine for the rules).
@@ -337,11 +344,11 @@ export function NewSalePage() {
             stringJobId: jobCtx?.id ?? null,
             deliverAfter: jobCtx?.deliver ?? false,
             ticketDiscount,
-            locationId: store?.id ?? null,
+            locationId: uncheckedFrom ?? store?.id ?? null,
           }
         : null,
     );
-  }, [restored, lines, customer, jobCtx, user, ticketDiscount, store]);
+  }, [restored, lines, customer, jobCtx, user, ticketDiscount, store, uncheckedFrom]);
 
   // A changed ticket needs checking again before an admin approves it.
   useEffect(() => {
@@ -1035,7 +1042,17 @@ export function NewSalePage() {
           </div>
         )}
         {storeNotice && (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{storeNotice}</p>
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            {storeNotice}
+            {uncheckedFrom && (
+              <button
+                onClick={() => void recheckForThisStore(lines, uncheckedFrom)}
+                className="ml-2 font-semibold underline"
+              >
+                Check again
+              </button>
+            )}
+          </p>
         )}
         {scanMsg && (
           <div className="flex flex-wrap items-center gap-3">

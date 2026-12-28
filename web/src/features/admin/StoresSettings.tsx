@@ -90,7 +90,8 @@ export function StoresSettings() {
             title: `Close ${location.name}?`,
             message:
               'It closes only once nothing is left there: stock, frames, demos out, open drawers, an open count, ' +
-              'transfers, string jobs, open orders and held tickets. Its records and reports stay.',
+              'transfers, string jobs, open orders, held tickets and days not closed in End of Day. ' +
+              'Its records stay, and you can still choose it in Reports.',
             confirmLabel: `Close ${location.name}`,
             tone: 'danger',
           },

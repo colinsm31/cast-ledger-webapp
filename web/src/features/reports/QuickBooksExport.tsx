@@ -5,9 +5,10 @@ import { Spinner } from '../../components/Spinner';
 import { csvFileName, downloadCsv } from '../../lib/csv';
 import { browserTimeZone, type DateRange } from '../../lib/reportPeriod';
 import { formatReportValue } from './reportColumns';
-import { dayTotals, journalCsv, journalNumber, wholeDays, type JournalLine } from './quickbooks';
+import { useStore } from '../../app/StoreContext';
+import { dayTotals, journalCsv, journalNumber, storeJournalCode, wholeDays, type JournalLine } from './quickbooks';
 import { rangeArgs, useReport } from './useReport';
-import { useReportStoreArgs } from './reportStore';
+import { useReportFileName, useReportsNameStores, useReportStore, useReportStoreArgs } from './reportStore';
 
 // The daily summary for QuickBooks: a balanced journal entry per day, to
 // download and import (report_daily_summary, 0101).
@@ -15,6 +16,11 @@ export function QuickBooksExport({ range: chosen }: { range: DateRange | null })
   const range = wholeDays(chosen);
   const args = rangeArgs(range);
   const storeArgs = useReportStoreArgs();
+  const { allStores } = useStore();
+  const reportStore = useReportStore();
+  const storeCode = reportStore && storeJournalCode(reportStore, allStores);
+  const nameStores = useReportsNameStores();
+  const fileName = useReportFileName();
   const report = useReport<JournalLine>('report_daily_summary', args && { ...args, ...storeArgs, p_time_zone: browserTimeZone() });
   const totals = useMemo(() => (report.rows ? dayTotals(report.rows) : []), [report.rows]);
   const unbalanced = totals.filter((day) => day.debits !== day.credits);
@@ -33,7 +39,7 @@ export function QuickBooksExport({ range: chosen }: { range: DateRange | null })
         </p>
         <CsvButton
           disabled={lines.length === 0}
-          onClick={() => range && downloadCsv(csvFileName('quickbooks-daily-summary', range), journalCsv(lines))}
+          onClick={() => range && downloadCsv(csvFileName(fileName('quickbooks-daily-summary'), range), journalCsv(lines, storeCode))}
         />
       </div>
       {unbalanced.length > 0 && (
@@ -57,7 +63,7 @@ export function QuickBooksExport({ range: chosen }: { range: DateRange | null })
             <tbody className="divide-y divide-slate-100 text-slate-900">
               {lines.map((line) => (
                 <tr key={`${line.day}-${line.line_no}`}>
-                  <td className="px-3 py-2 text-slate-500">{line.line_no === 1 ? `${journalNumber(line.day)} · ${line.day}` : ''}</td>
+                  <td className="px-3 py-2 text-slate-500">{line.line_no === 1 ? `${journalNumber(line.day, storeCode)} · ${line.day}` : ''}</td>
                   <td className="px-3 py-2">{line.account}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{line.debit === null ? '' : formatReportValue('money', line.debit)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{line.credit === null ? '' : formatReportValue('money', line.credit)}</td>
@@ -72,6 +78,7 @@ export function QuickBooksExport({ range: chosen }: { range: DateRange | null })
         Days are counted in this computer&rsquo;s time zone ({browserTimeZone()}), and only whole days are exported, up to the end of yesterday, so a day is never sent in part. Import the file in QuickBooks as journal
         entries, with dates as YYYY-MM-DD. Account names come from Settings. Gift card and store credit adjustments made
         outside a sale aren&rsquo;t included.
+        {nameStores && ' Import each store’s file or the one for all stores together, not both.'}
       </p>
     </div>
   );

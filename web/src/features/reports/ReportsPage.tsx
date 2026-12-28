@@ -13,7 +13,7 @@ import { BalancesReport } from './BalancesReport';
 import { StringingReport } from './StringingReport';
 import { DemosReport } from './DemosReport';
 import { QuickBooksExport } from './QuickBooksExport';
-import { ReportStoreContext, ReportStorePicker } from './reportStore';
+import { ReportStoreContext, ReportStorePicker, useReportsNameStores } from './reportStore';
 import { useStore } from '../../app/StoreContext';
 
 // The owner's reports (admin only): each one for a period, with a CSV download.
@@ -48,8 +48,9 @@ export function ReportsPage() {
   const [tabKey, setTabKey] = useState(REPORTS[0].key);
   const tab = REPORTS.find((report) => report.key === tabKey) ?? REPORTS[0];
   // This store's figures at first; reports are admin-only, so all stores together is offered too.
-  const { store, hasSeveral } = useStore();
-  const [reportStore, setReportStore] = useState<string | null>(hasSeveral ? store?.id ?? null : null);
+  const { store } = useStore();
+  const nameStores = useReportsNameStores();
+  const [reportStore, setReportStore] = useState<string | null>(nameStores ? store?.id ?? null : null);
   const byStore = tab.byStore !== false;
 
   return (
@@ -66,7 +67,7 @@ export function ReportsPage() {
       {byStore ? (
         <ReportStorePicker value={reportStore} onChange={setReportStore} />
       ) : (
-        hasSeveral && <p className="text-sm text-slate-500">For the whole shop.</p>
+        nameStores && <p className="text-sm text-slate-500">For the whole shop.</p>
       )}
       <ReportStoreContext.Provider value={byStore ? reportStore : null}>
         {tab.usesPeriod === false ? (
