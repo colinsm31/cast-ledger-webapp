@@ -14,6 +14,7 @@ const query = {
   then: (resolve: (value: unknown) => void) => resolve(result),
 };
 const rpc = vi.fn(async () => result);
+vi.mock('./sendOnce', () => ({ sendOnce: (...args: unknown[]) => (rpc as (...args: unknown[]) => unknown)(args[0], args[1]) }));
 vi.mock('./supabase', () => ({
   supabase: {
     from: (...args: unknown[]) => {
@@ -154,15 +155,10 @@ describe('this device\'s drawer', () => {
     expect(drawers.earlierDaySessions(sessions, null)).toEqual([]);
   });
 
-  it('marks money requests with the remembered drawer, when the request can carry it', () => {
-    const request = { setHeader: vi.fn(function (this: unknown) { return this; }) };
-    expect(drawers.withRegisterDrawer(request)).toBe(request);
-    expect(request.setHeader).not.toHaveBeenCalled();
+  it('names the remembered drawer on money requests', () => {
+    expect(drawers.registerDrawerHeaders()).toEqual({});
     drawers.rememberDrawer('d-2');
-    drawers.withRegisterDrawer(request);
-    expect(request.setHeader).toHaveBeenCalledWith('x-acestock-drawer', 'd-2');
-    const plainPromise = Promise.resolve();
-    expect(drawers.withRegisterDrawer(plainPromise)).toBe(plainPromise);
+    expect(drawers.registerDrawerHeaders()).toEqual({ 'x-acestock-drawer': 'd-2' });
   });
 
   it('is forgotten once it is out of use or gone', () => {

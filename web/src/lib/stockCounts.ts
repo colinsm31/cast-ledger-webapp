@@ -5,6 +5,7 @@
 // server functions start_stock_count, count_stock_scan, set_stock_count_qty
 // and set_stock_count_unit_seen.
 
+import { sendOnce } from './sendOnce';
 import { supabase } from './supabase';
 import { fetchAllPages } from './paging';
 import type { StaffRef } from './staff';
@@ -481,7 +482,7 @@ export async function startStockCount(categoryIds: string[], brands: string[], n
 }
 
 export async function scanIntoCount(countId: string, code: string): Promise<CountScanResult> {
-  const { data, error } = await supabase.rpc('count_stock_scan', { p_count_id: countId, p_code: code });
+  const { data, error } = await sendOnce('count_stock_scan', { p_count_id: countId, p_code: code }, { eachContentsApart: true });
   if (error) throw error;
   return data as CountScanResult;
 }

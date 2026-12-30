@@ -31,7 +31,8 @@ vi.mock('./supabase', () => ({
   },
 }));
 
-const { failedSaleAnswer, isSaleAlreadySavedError, newSaleAttempt, retryDelayMs, sendSale, wasSaleSaved } = await import('./saleAttempt');
+const { failedAnswer } = await import('./serverAnswer');
+const { isSaleAlreadySavedError, newSaleAttempt, retryDelayMs, sendSale, wasSaleSaved } = await import('./saleAttempt');
 const { rememberLocation } = await import('./deviceStore');
 const { rememberDrawer } = await import('./drawers');
 
@@ -52,8 +53,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-describe('failedSaleAnswer', () => {
-  const kind = (code: string | undefined, status: number, isRepeat = false) => failedSaleAnswer({ error: { code, message: 'x' }, status }, isRepeat).kind;
+describe('failedAnswer', () => {
+  const kind = (code: string | undefined, status: number, isRepeat = false) => failedAnswer({ error: { code, message: 'x' }, status }, isRepeat).kind;
 
   it('is refused only when the database itself said no', () => {
     expect(kind('P0001', 400)).toBe('refused');

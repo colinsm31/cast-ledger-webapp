@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from '../../lib/supabase';
+import { sendOnce } from '../../lib/sendOnce';
 import { errorMessage } from '../../lib/errors';
 import { UnitBarcodeScanner, type PendingBarcode } from './UnitBarcodeScanner';
 
@@ -33,7 +33,7 @@ export function ReceiveUnitsSheet({
     }
     setBusy(true);
     setError(null);
-    const { error: err } = await supabase.rpc('receive_units', {
+    const { error: err } = await sendOnce('receive_units', {
       p_product_id: productId,
       p_barcodes: pending,
     });

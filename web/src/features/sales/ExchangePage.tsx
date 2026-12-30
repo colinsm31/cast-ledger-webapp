@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { sendOnce } from '../../lib/sendOnce';
 import { supabase } from '../../lib/supabase';
-import { withRegisterDrawer } from '../../lib/drawers';
+import { registerDrawerHeaders } from '../../lib/drawers';
 import { RegisterDrawerNotice } from '../drawer/RegisterDrawerNotice';
 import { DayClosedNotice } from '../endofday/DayClosedNotice';
 import { customerNameLastFirst } from '../../types/domain';
@@ -230,7 +231,7 @@ export function ExchangePage() {
           ? frameReturnLine(l.id, frameReturns[l.id] ?? DEFAULT_FRAME_RETURN)
           : { sale_line_id: l.id, qty: returnQty[l.id] },
       );
-    const { data, error: err } = await withRegisterDrawer(supabase.rpc('record_exchange', {
+    const { data, error: err } = await sendOnce('record_exchange', {
       p_sale_id: sale.id,
       p_return_lines: returnLines,
       p_new_lines: saleLines.map(toSaleLinePayload),
@@ -239,7 +240,7 @@ export function ExchangePage() {
       p_refund_payments: refundPayments.map(toPaymentPayload),
       p_reason: reason.trim() || null,
       p_method_change_reason: (changedTypes.length > 0 && methodChangeReason.trim()) || null,
-    }));
+    }, { headers: registerDrawerHeaders() });
     setSaving(false);
     if (err && isPriceMovedError(err)) {
       await refreshNewLinePrices();

@@ -23,24 +23,6 @@ export function journalNumber(day: string, storeCode?: string | null): string {
   return `AS-${day.replace(/-/g, '')}${storeCode ? `-${storeCode}` : ''}`;
 }
 
-/** QuickBooks takes at most 21 characters in a journal number: 9 are left after "AS-20261125-". */
-const STORE_CODE_MAX = 9;
-const plainCode = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, '');
-
-/**
- * A store's part of the journal number, from its name: "EASTSIDE". Part of its
- * id is added when another store's would read the same, or its name has no
- * plain letters.
- */
-export function storeJournalCode(store: { id: string; name: string }, allStores: { id: string; name: string }[]): string {
-  const code = (candidate: { name: string }) => plainCode(candidate.name).slice(0, STORE_CODE_MAX);
-  const own = code(store);
-  const shared = allStores.some((other) => other.id !== store.id && code(other) === own);
-  if (own && !shared) return own;
-  const idPart = plainCode(store.id).slice(0, 4);
-  return own.slice(0, STORE_CODE_MAX - idPart.length) + idPart;
-}
-
 export function journalCsv(lines: JournalLine[], storeCode?: string | null): string {
   return toCsv(
     JOURNAL_HEADERS,

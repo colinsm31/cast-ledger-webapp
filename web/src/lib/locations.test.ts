@@ -28,8 +28,8 @@ vi.mock('./supabase', () => ({
 const locations = await import('./locations');
 const { rememberLocation, forgetLocation } = await import('./deviceStore');
 
-const main = { id: 'main', name: 'Main store', address: null, tax_rate: null, uses_shop_reorder_points: true, is_active: true };
-const east = { id: 'east', name: 'Eastside', address: '2 East St', tax_rate: 7.5, uses_shop_reorder_points: true, is_active: true };
+const main = { id: 'main', name: 'Main store', address: null, tax_rate: null, uses_shop_reorder_points: true, is_active: true, journal_code: 'CODE' };
+const east = { id: 'east', name: 'Eastside', address: '2 East St', tax_rate: 7.5, uses_shop_reorder_points: true, is_active: true, journal_code: 'CODE' };
 
 afterEach(() => {
   forgetLocation();
@@ -52,7 +52,7 @@ describe('the shop\'s stores', () => {
     expect(chooseDeviceLocation([main, east], null)).toBeNull();
     expect(chooseDeviceLocation([main, east], 'east')).toBe(east);
     // A store that has closed is no longer this device's.
-    const closed = { ...east, is_active: false };
+    const closed = { ...east, is_active: false, journal_code: 'CODE' };
     expect(chooseDeviceLocation([main, closed], 'east')).toBe(main);
     expect(chooseDeviceLocation([], 'east')).toBeNull();
   });

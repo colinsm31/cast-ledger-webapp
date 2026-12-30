@@ -3,6 +3,7 @@
 // them (0121). Saved only through save_purchase_order and
 // set_purchase_order_status.
 
+import { sendOnce } from './sendOnce';
 import { supabase } from './supabase';
 import { formatMoney, hasSubCent } from './money';
 import { fromCents, toCents } from './saleMath';
@@ -222,7 +223,7 @@ export async function savePurchaseOrder(
   note: string,
   deliverTo: string | null = null,
 ): Promise<string> {
-  const { data, error } = await supabase.rpc('save_purchase_order', {
+  const { data, error } = await sendOnce('save_purchase_order', {
     p_po_id: id,
     p_vendor_id: vendorId,
     p_lines: poLinesPayload(lines),
@@ -364,7 +365,7 @@ export async function receivePurchaseOrder(
   drafts: Record<string, ReceiveLineDraft>,
   note: string,
 ): Promise<string> {
-  const { data, error } = await supabase.rpc('receive_purchase_order', {
+  const { data, error } = await sendOnce('receive_purchase_order', {
     p_po_id: order.id,
     p_lines: receivePayload(order, drafts),
     p_note: note.trim() || null,

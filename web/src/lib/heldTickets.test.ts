@@ -13,6 +13,7 @@ function table(name: string) {
   };
   return query;
 }
+vi.mock('./sendOnce', () => ({ sendOnce: (...args: unknown[]) => (rpc as (...args: unknown[]) => unknown)(args[0], args[1]) }));
 vi.mock('./supabase', () => ({
   supabase: { rpc: (...args: unknown[]) => rpc(...args), from: (name: string) => table(name) },
 }));

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from '../../lib/supabase';
+import { sendOnce } from '../../lib/sendOnce';
 import { errorMessage } from '../../lib/errors';
 import { parseNumberField } from '../../lib/numberInput';
 
@@ -39,14 +39,14 @@ export function StockActions({
     setBusy(true);
     const { error: err } =
       mode === 'receive'
-        ? await supabase.rpc('receive_stock', {
+        ? await sendOnce('receive_stock', {
             p_product_id: productId,
             p_qty: n,
             p_unit_cost: null,
             p_location: null,
             p_note: note.trim() || null,
           })
-        : await supabase.rpc('adjust_stock', {
+        : await sendOnce('adjust_stock', {
             p_product_id: productId,
             p_qty: n,
             p_note: note.trim() || null,

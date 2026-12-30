@@ -1,9 +1,11 @@
+import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useBackTarget, useConfirmLeave } from './BackContext';
 import { useDialog } from '../components/Dialog';
 import { heldSaleSummary, useHeldSale } from '../lib/heldSale';
 import { customerName } from '../types/domain';
+import { forgetUnanswered } from '../lib/sendOnce';
 import { usesTemporaryPassword } from '../lib/passwordRules';
 import { StoreSwitcher } from './StoreSwitcher';
 
@@ -29,6 +31,9 @@ export function AppShell() {
   const backTarget = useBackTarget();
   const confirmLeave = useConfirmLeave();
   const showBack = location.pathname !== '/';
+
+  // Trying again repeats a request only on the page it was made on, for the same person.
+  useEffect(() => forgetUnanswered, [location.pathname, user?.id]);
 
   // Signing out discards a ticket in progress, so say so first.
   async function confirmSignOut() {

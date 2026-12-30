@@ -1,6 +1,7 @@
 // Held tickets in the database (0061): named, visible from any register,
 // expiring after the shop's set time. Recalling one takes it off hold, and
 // its prices are refreshed so it never rings at an old price.
+import { sendOnce } from './sendOnce';
 import { supabase } from './supabase';
 import { atLocation } from './deviceStore';
 import type { HeldSale } from './heldSale';
@@ -42,7 +43,7 @@ export function heldItemsLabel(content: Pick<HeldTicketContent, 'lines'>): strin
 
 /** Put the ticket on hold; returns its id. Throws the database error. */
 export async function holdTicket(name: string, customerId: string | null, content: HeldTicketContent): Promise<string> {
-  const { data, error } = await supabase.rpc('hold_ticket', {
+  const { data, error } = await sendOnce('hold_ticket', {
     p_name: name,
     p_customer_id: customerId,
     p_ticket: content,
