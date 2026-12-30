@@ -77,28 +77,42 @@ export function TransferEditor({ transfer, onSaved }: { transfer: StockTransfer 
     setMessage(null);
   }
 
+  // A scan refused since Save or Send was last pressed (see save).
+  const refusedRef = useRef<string | null>(null);
+  function refuseScan(reason: string) {
+    refusedRef.current = reason;
+    setError(reason);
+  }
+
   // Frames wait their turn in the shared scan queue, so none is lost when two
   // are scanned quickly.
   const frameQueue = useScanQueue<Awaited<ReturnType<typeof findFrameHere>>>({
     lookup: findFrameHere,
     onResult: (code, frame) => {
       if (!frame) {
-        setError(`No frame ${code} at ${store?.name ?? 'this store'}.`);
+        refuseScan(`No frame ${code} at ${store?.name ?? 'this store'}.`);
       } else if (!SENDABLE_FRAME.includes(frame.status as ProductUnitStatus)) {
-        setError(`Frame ${code} is ${statusText(frame.status as ProductUnitStatus)}, so it can't be sent.`);
+        refuseScan(`Frame ${code} is ${statusText(frame.status as ProductUnitStatus)}, so it can't be sent.`);
       } else if (draftRef.current.frames.some((added) => added.unitId === frame.id)) {
-        setError(`Frame ${code} is already on the list.`);
+        refuseScan(`Frame ${code} is already on the list.`);
       } else {
         setError(null);
         update((current) => ({ frames: addTransferFrame(current.frames, { unitId: frame.id, label: frame.label }) }));
       }
     },
-    onRefuse: setError,
+    onRefuse: refuseScan,
   });
 
   async function save(send: boolean) {
     setBusy(true);
+    refusedRef.current = null;
     await frameQueue.whenIdle();
+    if (refusedRef.current) {
+      // Scanned just before the click and refused: it would be left out unnoticed.
+      setError(refusedRef.current);
+      setBusy(false);
+      return;
+    }
     const toSave = draftRef.current;
     const problem = transferDraftProblem(toSave, { sending: send });
     if (problem) {

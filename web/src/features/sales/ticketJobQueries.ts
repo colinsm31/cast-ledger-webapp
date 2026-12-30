@@ -1,4 +1,6 @@
+import { errorMessage } from '../../lib/errors';
 import { supabase } from '../../lib/supabase';
+import { withTimeLimit } from '../../lib/timeLimit';
 import type { Customer, StringJobStatus } from '../../types/domain';
 import type { TicketJob } from './ticketJobs';
 
@@ -44,4 +46,21 @@ export async function fetchUnpaidOpenJobs(customerId: string): Promise<TicketJob
     .order('entered_at');
   if (error) throw error;
   return ((data ?? []) as unknown as TicketJobRow[]).map(toTicketJob);
+}
+
+const DELIVER_LIMIT_MS = 15_000;
+
+/**
+ * Marks a job that's just been paid delivered. Returns why it couldn't be, or
+ * null when it is: after an error the job is looked at first, since the server
+ * may have done it (or an earlier try may have) before the answer was lost.
+ */
+export async function deliverPaidJob(jobId: string): Promise<string | null> {
+  const { error } = await withTimeLimit(
+    supabase.rpc('advance_string_job', { p_job_id: jobId, p_target_status: 'delivered' }),
+    DELIVER_LIMIT_MS,
+  );
+  if (!error) return null;
+  const { data } = await withTimeLimit(supabase.from('string_jobs').select('status').eq('id', jobId).maybeSingle(), DELIVER_LIMIT_MS);
+  return (data as { status: StringJobStatus } | null)?.status === 'delivered' ? null : errorMessage(error);
 }

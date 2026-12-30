@@ -81,6 +81,18 @@ export function setHeldSale(userId: string, sale: HeldSale | null) {
   notify();
 }
 
+/**
+ * Saves or clears (null) the ticket a New Sale page is showing. A staff
+ * member's tabs share one saved ticket, so a page never clears one that isn't
+ * its own, nor saves over one whose sale is still being checked (0167).
+ */
+export function saveTicketOnPage(userId: string, saleId: string, sale: HeldSale | null) {
+  const saved = getHeldSale(userId);
+  const isAnothers = saved?.saleId != null && saved.saleId !== saleId;
+  if (isAnothers && (sale === null || saved?.attempt)) return;
+  setHeldSale(userId, sale);
+}
+
 export function clearHeldSale(userId: string) {
   setHeldSale(userId, null);
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RESEND_WINDOW_MS, retryDelayMs, sendSale, wasSaleSaved, type SaleAttempt } from '../../lib/saleAttempt';
+import { mayStillArrive, RESEND_WINDOW_MS, retryDelayMs, sendSale, wasSaleSaved, type SaleAttempt } from '../../lib/saleAttempt';
 import { errorMessage } from '../../lib/errors';
 
 /**
@@ -20,7 +20,7 @@ export function SaleSavedCheck({
   onSaved: (saleId: string) => void;
   /** The server refused it, so nothing was saved. */
   onRefused: (error: unknown) => void;
-  /** Looked up, and it isn't there. */
+  /** Looked up, and it isn't there (nor still on its way). */
   onNotSaved: () => void;
 }) {
   const [trying, setTrying] = useState(false);
@@ -32,6 +32,8 @@ export function SaleSavedCheck({
   useEffect(() => {
     let active = true;
     let busy = false;
+    // Answered: the page takes over, and nothing here may ask or report again.
+    let settled = false;
     let tries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -39,20 +41,22 @@ export function SaleSavedCheck({
       const saleId = attempt.args.p_sale_id;
       if (lookOnly || Date.now() - attempt.startedAt > RESEND_WINDOW_MS) {
         const saved = await wasSaleSaved(saleId);
-        if (!active || saved === null) return;
+        if (!active || saved === null || (!saved && mayStillArrive(attempt))) return;
+        settled = true;
         if (saved) callbacks.current.onSaved(saleId);
         else callbacks.current.onNotSaved();
         return;
       }
-      const answer = await sendSale(attempt);
+      const answer = await sendSale(attempt, true);
       if (!active) return;
-      setProblem(answer.kind === 'no_access' ? errorMessage(answer.error) : null);
+      settled = answer.kind === 'saved' || answer.kind === 'refused';
+      setProblem('error' in answer && answer.error && !settled ? errorMessage(answer.error) : null);
       if (answer.kind === 'saved') callbacks.current.onSaved(answer.saleId);
       else if (answer.kind === 'refused') callbacks.current.onRefused(answer.error);
     }
 
     async function attemptNow() {
-      if (busy) return;
+      if (busy || settled) return;
       busy = true;
       clearTimeout(timer);
       setTrying(true);
@@ -60,7 +64,7 @@ export function SaleSavedCheck({
         await ask();
       } finally {
         busy = false;
-        if (active) {
+        if (active && !settled) {
           setTrying(false);
           timer = setTimeout(() => void attemptNow(), retryDelayMs(tries++));
         }

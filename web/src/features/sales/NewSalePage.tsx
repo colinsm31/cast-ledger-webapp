@@ -10,11 +10,12 @@ import { unitUnavailableMessage } from '../../lib/unitStatus';
 import { customerName, customerNameLastFirst, inactiveGiftCardMessage } from '../../types/domain';
 import { errorMessage } from '../../lib/errors';
 import { isSaleAlreadySavedError, newSaleAttempt, sendSale, type SaleAttempt } from '../../lib/saleAttempt';
+import { isTicketSold, markTicketSold, onTicketSoldElsewhere } from '../../lib/soldTickets';
 import { SaleSavedCheck } from './SaleSavedCheck';
 import { useCustomerMatches } from '../../lib/customerSearch';
 import { createCustomer, newCustomerFormFrom, newCustomerRow, type NewCustomerForm } from '../../lib/newCustomer';
 import { formatPhone } from '../../lib/phone';
-import { clearHeldSale, getHeldSale, setHeldSale, type HeldSale } from '../../lib/heldSale';
+import { getHeldSale, saveTicketOnPage, type HeldSale } from '../../lib/heldSale';
 import { useSettings } from '../../lib/settings';
 import { LoadError } from '../../components/LoadError';
 import { computeSaleTotals, fromCents, lineTotalCents, toCents } from '../../lib/saleMath';
@@ -62,12 +63,15 @@ import {
 import { taxExemptLabel, taxRateFor } from '../../lib/taxExempt';
 import type { SaleDeliveryWarning } from './SaleDetailPage';
 import { decideJobLine, ownerWarnings, type TicketJob } from './ticketJobs';
-import { fetchTicketJob, fetchUnpaidOpenJobs } from './ticketJobQueries';
+import { deliverPaidJob, fetchTicketJob, fetchUnpaidOpenJobs } from './ticketJobQueries';
 import { InactiveBadge } from '../../components/ActiveStatus';
 import { fetchCustomerGroups, type CustomerGroup } from '../../lib/customerGroups';
 import { applyGroupPrices, withGroupPricesOn, type GroupPricedFields } from '../../lib/groupPricing';
 
 const NEW_SALE_PATH = '/sales/new';
+const SOLD_ELSEWHERE = 'The ticket that was here has been rung up in another tab, so this is a new one.';
+/** What a link to this page can bring to add to the ticket. */
+const ARRIVAL_PARAMS = ['stringJob', ScanFlowParams.addProduct, ScanFlowParams.addUnit, ScanFlowParams.giftCardCode];
 
 interface CartLine {
   key: string;
@@ -136,6 +140,8 @@ export function NewSalePage() {
   const [checking, setChecking] = useState<'send' | 'look' | null>(null);
   // Set when this ticket's sale turns out to be saved with other contents.
   const [savedSaleId, setSavedSaleId] = useState<string | null>(null);
+  // An earlier ticket that turned out to be saved, said on the new one.
+  const [earlierSale, setEarlierSale] = useState<{ saleId: string; message: string } | null>(null);
   const [choosingPayment, setChoosingPayment] = useState(false);
   // The server's quote the payment screen charges, and why it differs from the
   // ticket if it does. Bumping paymentKey restarts the payment screen.
@@ -217,7 +223,13 @@ export function NewSalePage() {
 
   // Resume the ticket saved when the register was last left.
   function restoreHeldSale() {
-    const held = getHeldSale(user?.id);
+    let held = getHeldSale(user?.id);
+    if (user && held?.saleId && !held.attempt && isTicketSold(held.saleId)) {
+      // Another tab rang it up, and this copy was saved after that.
+      setEarlierSale({ saleId: held.saleId, message: SOLD_ELSEWHERE });
+      saveTicketOnPage(user.id, held.saleId, null);
+      held = null;
+    }
     const heldLines = (held?.lines ?? []) as CartLine[];
     const heldCustomer = held?.customer ?? null;
     if (held?.saleId) setSaleId(held.saleId);
@@ -371,10 +383,24 @@ export function NewSalePage() {
   // clobber a saved ticket with the empty initial state).
   useEffect(() => {
     if (!restored || !user) return;
-    setHeldSale(user.id, ticketToHold(user.id, attempt));
+    saveTicketOnPage(user.id, saleId, ticketToHold(user.id, attempt));
     // ticketToHold reads only what's listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restored, lines, customer, jobCtx, user, ticketDiscount, store, uncheckedFrom, saleId, attempt]);
+  }, [restored, lines, customer, jobCtx, user?.id, ticketDiscount, store, uncheckedFrom, saleId, attempt]);
+
+  // The same ticket open in another tab was rung up there: let go of it here,
+  // so it isn't changed or charged to someone else. True when it was. A sale
+  // this tab is sending is left alone: the server answers for it.
+  function letGoIfSold(): boolean {
+    if (attempt || !isTicketSold(saleId)) return false;
+    closePayment();
+    setEarlierSale({ saleId, message: SOLD_ELSEWHERE });
+    clearTicket();
+    return true;
+  }
+  const letGoIfSoldRef = useRef(letGoIfSold);
+  letGoIfSoldRef.current = letGoIfSold;
+  useEffect(() => onTicketSoldElsewhere(() => void letGoIfSoldRef.current()), []);
 
   // A changed ticket needs checking again before an admin approves it.
   useEffect(() => {
@@ -711,6 +737,8 @@ export function NewSalePage() {
   );
 
   async function openPayment(approval: string | null = approvalId) {
+    if (letGoIfSold()) return;
+    setEarlierSale(null);
     // Without the settings the tax, and so the total, isn't known.
     if (!settings) {
       setError(settingsError ?? 'The shop settings are still loading.');
@@ -813,6 +841,7 @@ export function NewSalePage() {
 
   // Back to an empty register (the ticket was held, or another recalled over it).
   function clearTicket() {
+    if (user) saveTicketOnPage(user.id, saleId, null);
     setSaleId(crypto.randomUUID());
     setSavedSaleId(null);
     setLines([]);
@@ -900,11 +929,12 @@ export function NewSalePage() {
       });
       if (!ok) return;
     }
-    if (user) clearHeldSale(user.id);
+    if (user) saveTicketOnPage(user.id, saleId, null);
     navigate('/');
   }
 
   async function completeSale(tenders: Tender[]) {
+    if (letGoIfSold()) return;
     const sending = newSaleAttempt({
       ...saleQuoteArgs(pricedLines, customer?.id ?? null, quoteOptions()),
       p_payments: tenders.map((t) => ({
@@ -922,7 +952,7 @@ export function NewSalePage() {
     setAttempt(sending);
     // Saved on the device before it's sent, so a reload or crash before the
     // answer still finds out what happened.
-    if (user) setHeldSale(user.id, ticketToHold(user.id, sending));
+    if (user) saveTicketOnPage(user.id, saleId, ticketToHold(user.id, sending));
     const answer = await sendSale(sending);
     if (answer.kind === 'saved') await finishSale(answer.saleId);
     else if (answer.kind === 'unknown') setChecking('send');
@@ -978,17 +1008,30 @@ export function NewSalePage() {
   async function finishSale(savedId: string) {
     // The sale is recorded: from here the ticket is done whatever happens, so
     // a failure below can't invite charging twice.
-    if (user) clearHeldSale(user.id);
+    markTicketSold(savedId);
+    if (user) saveTicketOnPage(user.id, savedId, null);
     let deliveryWarning: SaleDeliveryWarning | undefined;
     // Paying at pickup: deliver the racket now that it's paid.
     if (jobCtx?.deliver && jobCtx.id) {
-      const { error: advErr } = await supabase.rpc('advance_string_job', {
-        p_job_id: jobCtx.id,
-        p_target_status: 'delivered',
-      });
-      if (advErr) deliveryWarning = { jobId: jobCtx.id, message: errorMessage(advErr) };
+      const problem = await deliverPaidJob(jobCtx.id);
+      if (problem) deliveryWarning = { jobId: jobCtx.id, message: problem };
     }
     setSaving(false);
+    // Come to sell something while an earlier sale was being looked up: stay,
+    // and it goes on a new ticket (the effects above wait for `attempt`).
+    if (checking === 'look' && ARRIVAL_PARAMS.some((param) => searchParams.has(param))) {
+      closePayment();
+      clearTicket();
+      setEarlierSale({
+        saleId: savedId,
+        message:
+          'Your last sale did save, so this is a new ticket.' +
+          (deliveryWarning ? ` Its racquet wasn't marked delivered: ${deliveryWarning.message}` : ''),
+      });
+      setChecking(null);
+      setAttempt(null);
+      return;
+    }
     navigate(`/sales/${savedId}`, { state: deliveryWarning ? { deliveryWarning } : undefined });
   }
 
@@ -1043,6 +1086,15 @@ export function NewSalePage() {
       {holdNotice && (
         <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
           {holdNotice}
+        </p>
+      )}
+
+      {earlierSale && (
+        <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          {earlierSale.message}{' '}
+          <Link to={`/sales/${earlierSale.saleId}`} className="font-semibold underline">
+            Open that sale
+          </Link>
         </p>
       )}
 

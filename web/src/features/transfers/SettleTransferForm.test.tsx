@@ -14,7 +14,16 @@ const codes: Record<string, unknown> = {
   '0123': { kind: 'product', code: '0123', product: { id: 'p1' } },
   'RQ-1': { kind: 'unit', code: 'RQ-1', unitId: 'u1' },
 };
-vi.mock('../scan/resolveBarcode', () => ({ resolveBarcode: async (code: string) => codes[code] ?? { kind: 'none', code } }));
+// Lookups wait for this when it's set.
+let lookupGate: Promise<void> | null = null;
+vi.mock('../scan/resolveBarcode', () => ({
+  resolveBarcode: async (code: string) => {
+    await lookupGate;
+    return codes[code] ?? { kind: 'none', code };
+  },
+}));
+const useUnsavedChanges = vi.fn();
+vi.mock('../../app/BackContext', () => ({ useUnsavedChanges: (unsaved: boolean) => useUnsavedChanges(unsaved) }));
 const { SettleTransferForm } = await import('./SettleTransferForm');
 
 const transfer: StockTransfer = {
@@ -60,6 +69,7 @@ const show = (mode: 'receive' | 'finish') =>
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  lookupGate = null;
 });
 
 const arrived = () => screen.getByLabelText('Arrived: Luxilon ALU Power') as HTMLInputElement;
@@ -124,4 +134,39 @@ it('says why the server refused', async () => {
   fireEvent.click(screen.getByText('Check in'));
   expect(await screen.findByText('TR-1001 is going to Eastside: receive it there')).toBeTruthy();
   expect(onDone).not.toHaveBeenCalled();
+});
+
+it('checks in once when clicked twice while the last scan is looked up', async () => {
+  let answer = () => {};
+  lookupGate = new Promise((resolve) => (answer = resolve));
+  show('receive');
+  scan('0123');
+  fireEvent.click(screen.getByText('Check in'));
+  fireEvent.click(screen.getByText('Check in'));
+  answer();
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(receiveTransfer).toHaveBeenCalledOnce();
+});
+
+it('stops when a scan made just before the click is refused', async () => {
+  show('receive');
+  scan('NOPE');
+  scan('0123');
+  fireEvent.click(screen.getByText('Check in'));
+  expect(await screen.findByText("NOPE isn't on TR-1001.")).toBeTruthy();
+  await waitFor(() => expect((screen.getByText('Check in') as HTMLButtonElement).disabled).toBe(false));
+  expect(screen.getByText("NOPE isn't on TR-1001.")).toBeTruthy();
+  expect(receiveTransfer).not.toHaveBeenCalled();
+  // Seen: clicking again checks in the rest.
+  fireEvent.click(screen.getByText('Check in'));
+  await waitFor(() => expect(receiveTransfer).toHaveBeenCalledWith('t1', [{ product_id: 'p1', qty: 1 }], []));
+});
+
+it('asks before leaving with items entered', async () => {
+  show('receive');
+  expect(useUnsavedChanges).toHaveBeenLastCalledWith(false);
+  fireEvent.change(arrived(), { target: { value: '1' } });
+  expect(useUnsavedChanges).toHaveBeenLastCalledWith(true);
+  fireEvent.change(arrived(), { target: { value: '' } });
+  expect(useUnsavedChanges).toHaveBeenLastCalledWith(false);
 });

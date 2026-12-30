@@ -53,13 +53,25 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('failedSaleAnswer', () => {
-  const kind = (code: string | undefined, status: number) => failedSaleAnswer({ error: { code, message: 'x' }, status }).kind;
+  const kind = (code: string | undefined, status: number, isRepeat = false) => failedSaleAnswer({ error: { code, message: 'x' }, status }, isRepeat).kind;
 
   it('is refused only when the database itself said no', () => {
     expect(kind('P0001', 400)).toBe('refused');
     expect(kind('22023', 400)).toBe('refused');
-    expect(kind('57014', 500)).toBe('refused');
+    expect(kind('P0002', 400)).toBe('refused');
     expect(kind('PGRST202', 404)).toBe('refused');
+  });
+
+  it('on a repeat, is refused only when the sale itself was', () => {
+    expect(kind('P0001', 400, true)).toBe('refused');
+    expect(kind('22023', 400, true)).toBe('refused');
+    expect(kind('55000', 400, true)).toBe('refused');
+    expect(kind('PGRST202', 404, true)).toBe('unknown');
+    expect(kind('XX000', 500, true)).toBe('unknown');
+  });
+
+  it("is unknown when the database ran out of time or was busy, even the first time: the browser may have sent it twice", () => {
+    for (const code of ['57014', '40001', '40P01', '53300', '55P03']) expect(kind(code, 500)).toBe('unknown');
   });
 
   it("is unknown when the server didn't answer, or something in between did", () => {

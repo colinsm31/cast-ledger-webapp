@@ -38,8 +38,8 @@ export type SaleAnswer =
   | { kind: 'refused'; error: unknown }
   /** Signed out, or no access: says nothing about an earlier send. */
   | { kind: 'no_access'; error: unknown }
-  /** No answer, so it may or may not be saved. */
-  | { kind: 'unknown' };
+  /** No answer, or one that doesn't say: it may or may not be saved. */
+  | { kind: 'unknown'; error?: unknown };
 
 /** How long to wait for an answer before treating it as lost. */
 const SEND_LIMIT_MS = 20_000;
@@ -51,6 +51,19 @@ const LOOK_LIMIT_MS = 15_000;
  * sale was saved, so no sale is rung up with nobody at the register.
  */
 export const RESEND_WINDOW_MS = 10 * 60_000;
+
+/**
+ * How long a sale just sent can still be on its way. Until then, not finding
+ * it doesn't mean it wasn't saved. Longer than SEND_LIMIT_MS and the server's
+ * own limit on a request together.
+ */
+export const STILL_ARRIVING_MS = 30_000;
+
+/** Whether the attempt is so recent that the server may still be saving it. */
+export function mayStillArrive(attempt: SaleAttempt, now = Date.now()): boolean {
+  const age = now - attempt.startedAt;
+  return age >= 0 && age < STILL_ARRIVING_MS;
+}
 
 const RETRY_DELAYS_MS = [3_000, 5_000, 10_000];
 const LAST_RETRY_DELAY_MS = 15_000;
@@ -69,30 +82,36 @@ interface FailedReply {
   status?: number;
 }
 
-// Codes that come from the connection to the database rather than the sale.
-const CONNECTION_CODE = /^(PGRST0|08|57P)/;
+// The database was busy, restarting or out of time: it may not have got as far
+// as looking for an earlier send of this sale.
+const NOT_ABOUT_THE_SALE = /^(PGRST0|08|40|53|55P03|57)/;
+// What record_sale and its checks refuse a sale with, after that look.
+const SALE_REFUSAL = /^(P0|22|23|55000)/;
 const DATABASE_CODE = /^([0-9A-Z]{5}|PGRST\d+)$/;
 
 /**
- * What a failed reply says about the sale. Only an error from the database
+ * What a failed reply says about the sale. Only a refusal from the database
  * itself means nothing was saved; anything else (no connection, a time limit,
- * a gateway's error page) may have come after the sale was saved.
+ * a gateway's error page) may have come after the sale was saved. On a repeat
+ * only a refusal of the sale itself counts: others say nothing about the
+ * earlier send.
  */
-export function failedSaleAnswer({ error, status = 0 }: FailedReply): SaleAnswer {
+export function failedSaleAnswer({ error, status = 0 }: FailedReply, isRepeat = false): SaleAnswer {
   const code = error?.code ?? '';
   if (status === 0) return { kind: 'unknown' };
   if (status === 401 || status === 403 || code === '42501' || code.startsWith('PGRST3')) return { kind: 'no_access', error };
-  if (DATABASE_CODE.test(code) && !CONNECTION_CODE.test(code)) return { kind: 'refused', error };
-  return { kind: 'unknown' };
+  if (SALE_REFUSAL.test(code)) return { kind: 'refused', error };
+  if (!DATABASE_CODE.test(code)) return { kind: 'unknown' };
+  return isRepeat || NOT_ABOUT_THE_SALE.test(code) ? { kind: 'unknown', error } : { kind: 'refused', error };
 }
 
-/** Sends the sale. Safe to call again with the same attempt. */
-export async function sendSale(attempt: SaleAttempt): Promise<SaleAnswer> {
+/** Sends the sale. Safe to call again with the same attempt, saying it's a repeat. */
+export async function sendSale(attempt: SaleAttempt, isRepeat = false): Promise<SaleAnswer> {
   let request = supabase.rpc('record_sale', attempt.args);
   if (attempt.locationId) request = request.setHeader(LOCATION_HEADER, attempt.locationId);
   if (attempt.drawerId) request = request.setHeader(DRAWER_HEADER, attempt.drawerId);
   const { data, error, status } = await withTimeLimit(request, SEND_LIMIT_MS);
-  if (error) return failedSaleAnswer({ error, status });
+  if (error) return failedSaleAnswer({ error, status }, isRepeat);
   // A Wi-Fi sign-in page can answer 200 too: only the sale's own id counts.
   return data === attempt.args.p_sale_id ? { kind: 'saved', saleId: attempt.args.p_sale_id } : { kind: 'unknown' };
 }
