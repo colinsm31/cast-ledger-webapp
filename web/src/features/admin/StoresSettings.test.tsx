@@ -3,8 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Location } from '../../lib/locations';
 
-const main: Location = { id: 'main', name: 'Main store', address: null, tax_rate: null, uses_shop_reorder_points: true, is_active: true };
-const east: Location = { id: 'east', name: 'Eastside', address: '2 East St', tax_rate: 7, uses_shop_reorder_points: true, is_active: true };
+const main: Location = { id: 'main', name: 'Main store', address: null, tax_rate: null, uses_shop_reorder_points: true, is_active: true, journal_code: 'CODE' };
+const east: Location = { id: 'east', name: 'Eastside', address: '2 East St', tax_rate: 7, uses_shop_reorder_points: true, is_active: true, journal_code: 'CODE' };
 let stores: Location[] = [main];
 const saveStore = vi.fn(async (_id: string | null, _row: unknown) => {});
 const setStoreActive = vi.fn(async (_id: string, _active: boolean) => {});

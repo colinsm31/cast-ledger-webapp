@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const rpc = vi.fn();
 let catalogPrice = 30;
+vi.mock('../../lib/sendOnce', () => ({ sendOnce: (...args: unknown[]) => (rpc as (...args: unknown[]) => unknown)(args[0], args[1]) }));
 vi.mock('../../lib/supabase', () => ({
   supabase: {
     rpc: (...args: unknown[]) => rpc(...args),

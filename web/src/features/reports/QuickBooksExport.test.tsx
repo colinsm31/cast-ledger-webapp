@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dayTotals, journalCsv, journalNumber, storeJournalCode, wholeDays, type JournalLine } from './quickbooks';
+import { dayTotals, journalCsv, journalNumber, wholeDays, type JournalLine } from './quickbooks';
 
 const lines: JournalLine[] = [
   { day: '2026-11-10', line_no: 1, account: 'Undeposited Funds', debit: 54.13, credit: null, memo: 'Cash' },
@@ -18,7 +18,10 @@ vi.mock('../../lib/csv', async (original) => ({ ...(await original<typeof import
 const store = { address: null, tax_rate: null, uses_shop_reorder_points: true, is_active: true };
 vi.mock('../../lib/locations', async (original) => ({
   ...(await original<typeof import('../../lib/locations')>()),
-  fetchLocations: async () => [{ ...store, id: 'east', name: 'Eastside' }, { ...store, id: 'main', name: 'Main store' }],
+  fetchLocations: async () => [// Renamed since it opened: its code stays.
+    { ...store, id: 'east', name: 'Riverside', journal_code: 'EASTSIDE' },
+    { ...store, id: 'main', name: 'Main store', journal_code: 'MAINSTORE' },
+  ],
 }));
 localStorage.setItem('acestock.locationId', 'main');
 vi.mock('../../components/Dialog', () => ({ useDialog: () => ({ confirm: async () => true }) }));
@@ -36,15 +39,6 @@ describe('journal helpers', () => {
   it('numbers each day’s entry', () => {
     expect(journalNumber('2026-11-05')).toBe('AS-20261105');
     expect(journalNumber('2026-11-05', 'EASTSIDE')).toBe('AS-20261105-EASTSIDE');
-  });
-  it('gives each store its own number, within QuickBooks’ 21 characters', () => {
-    const east = { id: 'aaaa1111-0', name: 'Eastside' };
-    const north = { id: 'bbbb2222-0', name: 'Main Street North' };
-    const south = { id: 'cccc3333-0', name: 'Main Street South' };
-    const unnamed = { id: 'dddd4444-0', name: '東京' };
-    const codes = [east, north, south, unnamed].map((store) => storeJournalCode(store, [east, north, south, unnamed]));
-    expect(codes).toEqual(['EASTSIDE', 'MAINSBBBB', 'MAINSCCCC', 'DDDD']);
-    for (const code of codes) expect(journalNumber('2026-11-05', code).length).toBeLessThanOrEqual(21);
   });
   it('writes a journal import file', () => {
     expect(journalCsv(lines.slice(3))).toBe(
@@ -128,7 +122,7 @@ describe('one of several stores', () => {
       </StoreProvider>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Download CSV' }));
-    expect(download.mock.calls[0][0]).toMatch(/^quickbooks-daily-summary-eastside_/);
+    expect(download.mock.calls[0][0]).toMatch(/^quickbooks-daily-summary-riverside_/);
     expect(download.mock.calls[0][1]).toContain('AS-20261110-EASTSIDE,2026-11-10');
     expect(screen.getByText(/not both/)).toBeTruthy();
   });

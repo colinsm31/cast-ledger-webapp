@@ -15,6 +15,8 @@ vi.mock('../../lib/transfers', async (original) => ({
   // Answers only when told to, so a second scan can arrive first.
   findFrameHere: (code: string) =>
     new Promise((resolve) => {
+      if (code === 'GONE') answerFrame[code] = () => resolve(null);
+      else
       answerFrame[code] = () => resolve({ id: `unit-${code}`, label: `${code} · Blade`, status: 'in_stock' });
     }),
 }));
@@ -101,4 +103,15 @@ it('keeps both frames of two quick scans, and waits for them before saving', asy
   answerFrame['RQ-2']();
   await waitFor(() => expect(saveTransfer).toHaveBeenCalledOnce());
   expect(saveTransfer.mock.calls[0][1].frames.map((frame) => frame.unitId)).toEqual(['unit-RQ-1', 'unit-RQ-2']);
+});
+
+it("doesn't send when a frame scanned just before the click is refused", async () => {
+  open();
+  fireEvent.click(screen.getByText('pick string'));
+  scan('GONE');
+  fireEvent.click(screen.getByText('Send now'));
+  answerFrame['GONE']();
+  await waitFor(() => expect((screen.getByText('Send now') as HTMLButtonElement).disabled).toBe(false));
+  expect(screen.getByText('No frame GONE at Main store.')).toBeTruthy();
+  expect(saveTransfer).not.toHaveBeenCalled();
 });

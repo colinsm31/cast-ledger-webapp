@@ -7,6 +7,7 @@
 // receive_stock_transfer and finish_stock_transfer. Nothing shows while the
 // shop has one store.
 
+import { sendOnce } from './sendOnce';
 import { supabase } from './supabase';
 import { atLocation } from './deviceStore';
 import { errorMessage } from './errors';
@@ -330,7 +331,7 @@ export async function findFrameHere(barcode: string): Promise<{ id: string; labe
 
 /** Saves a draft from this device's store; returns its id. */
 export async function saveTransfer(id: string | null, draft: TransferDraft): Promise<string> {
-  const { data, error } = await supabase.rpc('save_stock_transfer', {
+  const { data, error } = await sendOnce('save_stock_transfer', {
     p_transfer_id: id,
     p_to_location_id: draft.toLocationId,
     p_lines: draft.lines.map((line) => ({ product_id: line.productId, qty: Number(line.qtyText.trim()) })),
@@ -357,7 +358,7 @@ export async function receiveTransfer(
   lines: { product_id: string; qty: number }[],
   unitIds: string[],
 ): Promise<boolean> {
-  const { data, error } = await supabase.rpc('receive_stock_transfer', {
+  const { data, error } = await sendOnce('receive_stock_transfer', {
     p_transfer_id: id,
     p_lines: lines,
     p_unit_ids: unitIds,

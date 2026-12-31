@@ -13,21 +13,28 @@ interface BackContextValue {
   target: string | null;
   setTarget: (t: string | null) => void;
   unsaved: boolean;
-  setUnsaved: (unsaved: boolean) => void;
+  /** Counts a form with unsaved edits; the returned function takes it off again. */
+  addUnsaved: () => () => void;
 }
 
 const BackContext = createContext<BackContextValue>({
   target: null,
   setTarget: () => {},
   unsaved: false,
-  setUnsaved: () => {},
+  addUnsaved: () => () => {},
 });
 
 export function BackProvider({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<string | null>(null);
-  const [unsaved, setUnsaved] = useState(false);
+  // How many forms on the page have unsaved edits: one being clean mustn't
+  // hide another that isn't (a transfer page can show two).
+  const [unsavedForms, setUnsavedForms] = useState(0);
+  const addUnsaved = useCallback(() => {
+    setUnsavedForms((count) => count + 1);
+    return () => setUnsavedForms((count) => count - 1);
+  }, []);
   return (
-    <BackContext.Provider value={{ target, setTarget, unsaved, setUnsaved }}>{children}</BackContext.Provider>
+    <BackContext.Provider value={{ target, setTarget, unsaved: unsavedForms > 0, addUnsaved }}>{children}</BackContext.Provider>
   );
 }
 
@@ -76,10 +83,10 @@ export function useConfirmLeave(): () => Promise<boolean> {
  * covered (the app's router can't hold a navigation).
  */
 export function useUnsavedChanges(unsaved: boolean) {
-  const { setUnsaved } = useContext(BackContext);
+  const { addUnsaved } = useContext(BackContext);
   useEffect(() => {
-    setUnsaved(unsaved);
-    if (!unsaved) return () => setUnsaved(false);
+    if (!unsaved) return;
+    const removeUnsaved = addUnsaved();
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       // Older Safari asks only when returnValue is set.
@@ -88,9 +95,9 @@ export function useUnsavedChanges(unsaved: boolean) {
     window.addEventListener('beforeunload', warn);
     return () => {
       window.removeEventListener('beforeunload', warn);
-      setUnsaved(false);
+      removeUnsaved();
     };
-  }, [unsaved, setUnsaved]);
+  }, [unsaved, addUnsaved]);
 }
 
 /**

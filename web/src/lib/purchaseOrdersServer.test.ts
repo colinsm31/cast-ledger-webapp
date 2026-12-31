@@ -10,6 +10,7 @@ const query = {
   then: (resolve: (value: unknown) => void) => resolve(result),
 };
 const rpc = vi.fn(async () => result);
+vi.mock('./sendOnce', () => ({ sendOnce: (...args: unknown[]) => (rpc as (...args: unknown[]) => unknown)(args[0], args[1]) }));
 vi.mock('./supabase', () => ({
   supabase: {
     from: () => query,

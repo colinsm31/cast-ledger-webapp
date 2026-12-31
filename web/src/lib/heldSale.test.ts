@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearHeldSale, getHeldSale, heldSaleFor, heldSaleSummary, setHeldSale, type HeldSale } from './heldSale';
+import { clearHeldSale, getHeldSale, heldSaleFor, heldSaleSummary, saveTicketOnPage, setHeldSale, type HeldSale } from './heldSale';
 
 const held: HeldSale = {
   userId: 'staff-1',
@@ -92,6 +92,25 @@ describe('saving a held ticket', () => {
     setHeldSale('staff-1', { ...held, lines: [] });
     expect(storage.items.has('acestock.heldSale:staff-1')).toBe(false);
     expect(storage.items.has('acestock.heldSale')).toBe(false);
+  });
+
+  it("never clears another tab's ticket, nor saves over one still being checked", () => {
+    const mine = { ...held, saleId: 'mine' };
+    const theirs = { ...held, saleId: 'theirs' };
+    saveTicketOnPage('staff-1', 'theirs', theirs);
+    saveTicketOnPage('staff-1', 'mine', null);
+    expect(getHeldSale('staff-1')?.saleId).toBe('theirs');
+    saveTicketOnPage('staff-1', 'mine', mine);
+    expect(getHeldSale('staff-1')?.saleId).toBe('mine');
+    saveTicketOnPage('staff-1', 'theirs', { ...theirs, attempt: { startedAt: 1 } as never });
+    saveTicketOnPage('staff-1', 'mine', mine);
+    expect(getHeldSale('staff-1')?.saleId).toBe('theirs');
+    saveTicketOnPage('staff-1', 'theirs', null);
+    expect(getHeldSale('staff-1')).toBeNull();
+    // A ticket from before sale ids belongs to whoever has it open.
+    setHeldSale('staff-1', held);
+    saveTicketOnPage('staff-1', 'mine', null);
+    expect(getHeldSale('staff-1')).toBeNull();
   });
 
   it('treats unreadable or unavailable storage as no ticket', () => {

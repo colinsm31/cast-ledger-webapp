@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Customer } from '../types/domain';
+import type { SaleAttempt } from './saleAttempt';
 
 // A sale ticket in progress, persisted so the register can be left and resumed.
 export interface HeldCartLine {
@@ -29,6 +30,10 @@ export interface HeldSale {
   ticketDiscount?: string;
   /** The store the ticket was started at (0165); missing on older tickets. */
   locationId?: string | null;
+  /** The id the ticket's sale will have, so it can't be saved twice (0167); missing on older tickets. */
+  saleId?: string;
+  /** Complete sale was pressed and the server hasn't answered yet. */
+  attempt?: SaleAttempt | null;
 }
 
 // One saved ticket per staff member, so one person's ticket is never shown
@@ -74,6 +79,18 @@ export function setHeldSale(userId: string, sale: HeldSale | null) {
     // ignore storage errors (private mode, quota)
   }
   notify();
+}
+
+/**
+ * Saves or clears (null) the ticket a New Sale page is showing. A staff
+ * member's tabs share one saved ticket, so a page never clears one that isn't
+ * its own, nor saves over one whose sale is still being checked (0167).
+ */
+export function saveTicketOnPage(userId: string, saleId: string, sale: HeldSale | null) {
+  const saved = getHeldSale(userId);
+  const isAnothers = saved?.saleId != null && saved.saleId !== saleId;
+  if (isAnothers && (sale === null || saved?.attempt)) return;
+  setHeldSale(userId, sale);
 }
 
 export function clearHeldSale(userId: string) {

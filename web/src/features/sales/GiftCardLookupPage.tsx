@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { sendOnce } from '../../lib/sendOnce';
 import { supabase } from '../../lib/supabase';
 import type { Deactivation, GiftCardBalance } from '../../types/domain';
 import { ActiveStatusPanel, InactiveBadge } from '../../components/ActiveStatus';
@@ -129,7 +130,7 @@ export function GiftCardLookupPage() {
       return;
     }
     setAdjBusy(true);
-    const { error: err } = await supabase.rpc('adjust_gift_card', {
+    const { error: err } = await sendOnce('adjust_gift_card', {
       p_gift_card_id: result.card.gift_card_id,
       p_amount: amt,
       p_reason: adjReason.trim() || null,

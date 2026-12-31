@@ -29,7 +29,7 @@ describe('sendQueuedMessages', () => {
   it('never throws when sent quietly', async () => {
     invokeEdgeFunction.mockRejectedValue(new Error('Failed to fetch'));
     expect(await sendQueuedMessagesQuietly({ stringJobId: 'j1' })).toBe(
-      "The message is queued but wasn't sent: Failed to fetch. Use Send again in the message log.",
+      "The message is queued but wasn't sent: Can't reach the server: check the internet connection, then try again. Use Send again in the message log.",
     );
     invokeEdgeFunction.mockResolvedValue(summary(1, 0, 0));
     expect(await sendQueuedMessagesQuietly({ saleId: 's1' }, 'Receipt')).toBe('Receipt sent.');

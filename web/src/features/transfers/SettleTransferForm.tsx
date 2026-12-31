@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useUnsavedChanges } from '../../app/BackContext';
 import { errorMessage } from '../../lib/errors';
 import { productLabel } from '../../lib/purchaseOrders';
 import { QueuedScanBox } from '../scan/QueuedScanBox';
@@ -52,6 +53,8 @@ export function SettleTransferForm({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A scan refused since the button was last pressed (see submit).
+  const refusedRef = useRef<string | null>(null);
   const copy = COPY[mode];
 
   function change(next: Partial<Entered>) {
@@ -79,6 +82,11 @@ export function SettleTransferForm({
     });
   }
 
+  function refuseScan(message: string) {
+    refusedRef.current = message;
+    setError(message);
+  }
+
   const queue = useScanQueue<BarcodeMatch>({
     lookup: resolveBarcode,
     onResult: (code, match) => {
@@ -92,34 +100,53 @@ export function SettleTransferForm({
         enteredRef.current.typed,
         enteredRef.current.ticked,
       );
-      setError(scan.kind === 'refused' ? scan.message : null);
+      if (scan.kind === 'refused') {
+        refuseScan(scan.message);
+        return;
+      }
+      setError(null);
       if (scan.kind === 'line') setQty(scan.line.id, String(scan.qty));
-      else if (scan.kind === 'frame') toggle(scan.unitId);
+      else toggle(scan.unitId);
     },
-    onRefuse: setError,
+    onRefuse: refuseScan,
   });
+
+  const anythingEntered = ticked.size > 0 || queue.checking || Object.values(typed).some((text) => text.trim() !== '');
+  useUnsavedChanges(anythingEntered && !busy);
 
   if (openLines.length === 0 && openFrames.length === 0) return null;
 
   async function submit() {
+    // Busy from the click, so a second one while the last scan is looked up
+    // can't check the same items in twice.
+    setBusy(true);
+    refusedRef.current = null;
     if (mode === 'receive') await queue.whenIdle();
+    if (refusedRef.current) {
+      // Scanned just before the click and refused: it would be left out unnoticed.
+      setError(refusedRef.current);
+      setBusy(false);
+      return;
+    }
     const { typed, ticked } = enteredRef.current;
     const problem = openLines.map((line) => settleQtyProblem(typed[line.id] ?? '', line)).find(Boolean);
     if (problem) {
       setError(problem);
+      setBusy(false);
       return;
     }
     const lines = settleLinesPayload(openLines, typed);
     const unitIds = [...ticked];
     if (mode === 'receive' && lines.length === 0 && unitIds.length === 0) {
       setError('Enter what arrived.');
+      setBusy(false);
       return;
     }
     if (mode === 'finish' && !confirming) {
       setConfirming(true);
+      setBusy(false);
       return;
     }
-    setBusy(true);
     setError(null);
     try {
       if (mode === 'receive') await receiveTransfer(transfer.id, lines, unitIds);

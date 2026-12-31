@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { useBack } from '../../app/BackContext';
+import { useBack, useGuardedLink } from '../../app/BackContext';
 import { useStore } from '../../app/StoreContext';
 import { useAuth } from '../../auth/AuthContext';
 import { LoadError } from '../../components/LoadError';
@@ -32,6 +32,7 @@ export function TransferPage() {
   const { store, hasSeveral } = useStore();
   const { isAdmin } = useAuth();
   const storeName = useStoreName();
+  const guardedLink = useGuardedLink();
   const [transfer, setTransfer] = useState<StockTransfer | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -84,6 +85,7 @@ export function TransferPage() {
         {transfer.status !== 'draft' && transfer.status !== 'cancelled' && (
           <Link
             to={`/transfers/${transfer.id}/print`}
+            onClick={guardedLink(`/transfers/${transfer.id}/print`)}
             className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             Packing list

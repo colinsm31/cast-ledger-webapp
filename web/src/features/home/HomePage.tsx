@@ -156,7 +156,8 @@ export function HomePage() {
           className="flex items-center gap-2 rounded-lg bg-amber-100 px-4 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-200"
         >
           <span className="h-2 w-2 rounded-full bg-amber-500" />
-          Return to sale in progress{heldCount > 0 ? ` · ${heldCount} item${heldCount === 1 ? '' : 's'}` : ''}
+          {heldSale.attempt ? 'Check whether the last sale saved' : 'Return to sale in progress'}
+          {heldCount > 0 ? ` · ${heldCount} item${heldCount === 1 ? '' : 's'}` : ''}
         </button>
       )}
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
+import { sendOnce } from '../../lib/sendOnce';
 import { supabase } from '../../lib/supabase';
 import type { Customer, JsonValue, PurchaseHistoryRow, SaleLineKind } from '../../types/domain';
 import { customerName, stringingLineName } from '../../types/domain';
@@ -381,7 +382,7 @@ function AccountPanel({
     if (!canAdd) return;
     onError(null);
     setSaving(true);
-    const { error: err } = await supabase.rpc('add_store_credit', {
+    const { error: err } = await sendOnce('add_store_credit', {
       p_customer_id: customerId,
       p_amount: amt,
       p_reason: reason.trim() || null,

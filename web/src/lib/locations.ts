@@ -17,12 +17,14 @@ export interface Location {
   /** Whether a product's own reorder point applies here when the store has none of its own for it. */
   uses_shop_reorder_points: boolean;
   is_active: boolean;
+  /** Its part of a QuickBooks journal number: from its first name, and never changes (0168). */
+  journal_code: string;
 }
 
 export async function fetchLocations(): Promise<Location[]> {
   const { data, error } = await supabase
     .from('locations')
-    .select('id, name, address, tax_rate, uses_shop_reorder_points, is_active')
+    .select('id, name, address, tax_rate, uses_shop_reorder_points, is_active, journal_code')
     .order('name');
   if (error) throw new Error(`Couldn't load the stores: ${errorMessage(error)}`);
   return ((data ?? []) as Location[]).map((row) => ({

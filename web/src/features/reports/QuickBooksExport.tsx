@@ -5,8 +5,7 @@ import { Spinner } from '../../components/Spinner';
 import { csvFileName, downloadCsv } from '../../lib/csv';
 import { browserTimeZone, type DateRange } from '../../lib/reportPeriod';
 import { formatReportValue } from './reportColumns';
-import { useStore } from '../../app/StoreContext';
-import { dayTotals, journalCsv, journalNumber, storeJournalCode, wholeDays, type JournalLine } from './quickbooks';
+import { dayTotals, journalCsv, journalNumber, wholeDays, type JournalLine } from './quickbooks';
 import { rangeArgs, useReport } from './useReport';
 import { useReportFileName, useReportsNameStores, useReportStore, useReportStoreArgs } from './reportStore';
 
@@ -16,9 +15,8 @@ export function QuickBooksExport({ range: chosen }: { range: DateRange | null })
   const range = wholeDays(chosen);
   const args = rangeArgs(range);
   const storeArgs = useReportStoreArgs();
-  const { allStores } = useStore();
   const reportStore = useReportStore();
-  const storeCode = reportStore && storeJournalCode(reportStore, allStores);
+  const storeCode = reportStore?.journal_code;
   const nameStores = useReportsNameStores();
   const fileName = useReportFileName();
   const report = useReport<JournalLine>('report_daily_summary', args && { ...args, ...storeArgs, p_time_zone: browserTimeZone() });

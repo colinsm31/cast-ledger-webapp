@@ -2,6 +2,7 @@
 // closed with a count. Each register device remembers which drawer it uses,
 // like the receipt layout, since a register sits next to one drawer.
 
+import { sendOnce } from './sendOnce';
 import { supabase } from './supabase';
 import { atLocation, deviceLocationId } from './deviceStore';
 import { errorMessage } from './errors';
@@ -168,7 +169,7 @@ export async function recordMovement(
   amount: number,
   reason: string,
 ): Promise<void> {
-  const { error } = await supabase.rpc('record_drawer_movement', {
+  const { error } = await sendOnce('record_drawer_movement', {
     p_session_id: sessionId,
     p_kind: kind,
     p_amount: amount,
@@ -235,10 +236,9 @@ export const DRAWER_HEADER = 'x-acestock-drawer';
  * device's drawer, so its cash goes there. With no drawer remembered, the
  * server uses the only open drawer.
  */
-export function withRegisterDrawer<T>(request: T): T {
+export function registerDrawerHeaders(): Record<string, string> {
   const drawerId = rememberedDrawerId();
-  const builder = request as { setHeader?: (name: string, value: string) => T };
-  return drawerId && typeof builder.setHeader === 'function' ? builder.setHeader(DRAWER_HEADER, drawerId) : request;
+  return drawerId ? { [DRAWER_HEADER]: drawerId } : {};
 }
 
 /**

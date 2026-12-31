@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { sendOnce } from '../../lib/sendOnce';
 import { supabase } from '../../lib/supabase';
-import { withRegisterDrawer } from '../../lib/drawers';
+import { registerDrawerHeaders } from '../../lib/drawers';
 import { RegisterDrawerNotice } from '../drawer/RegisterDrawerNotice';
 import { DayClosedNotice } from '../endofday/DayClosedNotice';
 import type { PaymentMethod } from '../../types/domain';
@@ -269,7 +270,7 @@ export function RefundPage() {
           ? frameReturnLine(l.id, frameReturns[l.id] ?? DEFAULT_FRAME_RETURN)
           : { sale_line_id: l.id, qty: returnQty[l.id] },
       );
-    const { error: err } = await withRegisterDrawer(supabase.rpc('record_refund', {
+    const { error: err } = await sendOnce('record_refund', {
       p_sale_id: saleId,
       p_lines: lines,
       p_payments: tenders.map(toPaymentPayload),
@@ -277,7 +278,7 @@ export function RefundPage() {
       p_note: null,
       p_method_change_reason: (needsMethodChangeReason && methodChangeReason.trim()) || null,
       p_approval_id: approvalId,
-    }));
+    }, { headers: registerDrawerHeaders() });
     setSaving(false);
     if (err) {
       const message = errorMessage(err);

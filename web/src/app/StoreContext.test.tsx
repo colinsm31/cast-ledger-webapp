@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Location } from '../lib/locations';
 
-const main: Location = { id: 'main', name: 'Main store', address: null, tax_rate: null, uses_shop_reorder_points: true, is_active: true };
+const main: Location = { id: 'main', name: 'Main store', address: null, tax_rate: null, uses_shop_reorder_points: true, is_active: true, journal_code: 'CODE' };
 const east: Location = { ...main, id: 'east', name: 'Eastside' };
 let loaded: Location[] = [];
 const fetchLocations = vi.fn(async () => loaded);
@@ -64,7 +64,7 @@ describe('one store', () => {
 
   it('stays one store while another has closed', async () => {
     rememberLocation('east');
-    loaded = [main, { ...east, is_active: false }];
+    loaded = [main, { ...east, is_active: false, journal_code: 'CODE' }];
     open();
     await screen.findByText('At Main store, 0 clicks');
     expect(deviceLocationId()).toBe('main');

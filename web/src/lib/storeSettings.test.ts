@@ -66,7 +66,7 @@ describe('store details as typed', () => {
   it('starts from a store, or empty for a new one', () => {
     expect(locations.storeToForm(null)).toEqual({ name: '', address: '', taxRate: '', usesShopReorderPoints: true });
     expect(
-      locations.storeToForm({ id: 'e', name: 'Eastside', address: null, tax_rate: 7, uses_shop_reorder_points: false, is_active: true }),
+      locations.storeToForm({ id: 'e', name: 'Eastside', address: null, tax_rate: 7, uses_shop_reorder_points: false, is_active: true, journal_code: 'CODE' }),
     ).toEqual({ name: 'Eastside', address: '', taxRate: '7', usesShopReorderPoints: false });
   });
 
